@@ -111,7 +111,7 @@
   const registration=await navigator.serviceWorker.register('/offline/sw.js',{scope:'/offline/'});
   await navigator.serviceWorker.ready;
   if(registration.installing)await new Promise((resolve,reject)=>{const worker=registration.installing;worker.addEventListener('statechange',()=>{if(worker.state==='activated')resolve();if(worker.state==='redundant')reject(new Error('Não foi possível preparar as telas offline.'));});});
-  const cache=await caches.open('adelinha-offline-shell-v5');
+  const cache=await caches.open('adelinha-offline-shell-v6');
   for(const path of ['/static/offline/index.html','/static/offline/offline.css','/static/offline/offline.js','/static/offline/finance.js','/static/offline/qrcode.js'])if(!await cache.match(path))throw new Error('As telas offline não foram preparadas. Tente novamente conectado.');
  }
  function ensureReady(){
