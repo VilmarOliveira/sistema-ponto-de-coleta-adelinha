@@ -28,7 +28,7 @@
  const from64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
  const clone=value=>JSON.parse(JSON.stringify(value));
  const say=(message,error=false)=>{$('message').textContent=message;$('message').classList.toggle('error',error);};
- const statusLabels={local:'Aguardando envio',review:'Enviado • conferir online',conflict:'Conflito • revisar online',linked:'Sincronizado no sistema',dismissed:'Conferido • não aplicado'};
+ const statusLabels={local:'Aguardando envio',review:'Enviado • conferir online',conflict:'Conflito • revisar online',linked:'Enviado',dismissed:'Conferido • não aplicado'};
  function connection() {
   $('connection').textContent=navigator.onLine?'Online • Sincronize após o atendimento':'Offline • Salvo neste aparelho';
   $('connection').classList.toggle('online',navigator.onLine);$('connection').prepend(uiIcon(navigator.onLine?'monitor':'wifi-off'));
@@ -111,7 +111,7 @@
   const registration=await navigator.serviceWorker.register('/offline/sw.js',{scope:'/offline/'});
   await navigator.serviceWorker.ready;
   if(registration.installing)await new Promise((resolve,reject)=>{const worker=registration.installing;worker.addEventListener('statechange',()=>{if(worker.state==='activated')resolve();if(worker.state==='redundant')reject(new Error('Não foi possível preparar as telas offline.'));});});
-  const cache=await caches.open('adelinha-offline-shell-v4');
+  const cache=await caches.open('adelinha-offline-shell-v5');
   for(const path of ['/static/offline/index.html','/static/offline/offline.css','/static/offline/offline.js','/static/offline/finance.js','/static/offline/qrcode.js'])if(!await cache.match(path))throw new Error('As telas offline não foram preparadas. Tente novamente conectado.');
  }
  function ensureReady(){
@@ -183,6 +183,7 @@
    if(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(event.data.signature||'')){const image=document.createElement('img');image.alt='Assinatura registrada na retirada';image.src=event.data.signature;image.style.maxWidth='100%';const proof=document.createElement('details'),label=document.createElement('summary');label.textContent='Ver assinatura';proof.append(label,image);entry.append(proof);}
    if(event.kind==='pickup'){const receipt=document.createElement('button');receipt.type='button';receipt.textContent='Comprovante local';receipt.addEventListener('click',()=>printReceipt(op));entry.append(receipt);}
    if(event.kind==='client'&&['review','conflict'].includes(op.state)){const finish=document.createElement('a');finish.className='button';finish.textContent='Concluir validação do cadastro online';finish.href='/offline/registration/'+event.id;finish.target='_blank';finish.rel='noopener';entry.append(finish);}
+   if(event.kind==='notify'&&op.state==='linked'){const send=document.createElement('button');send.type='button';send.textContent='Enviar aviso ao cliente (opcional)';send.addEventListener('click',()=>task(async()=>{await sessionIdentity();if(await confirmNotice(op))say('Envio do aviso confirmado. Os registros sincronizados foram preservados.');}));entry.append(send);}
    if(op.reason){const reason=document.createElement('p');reason.textContent=op.reason;entry.append(reason);}
    if(op.state==='local'){const p=document.createElement('p');p.textContent='Salvo somente neste aparelho. Faça backup e sincronize quando houver conexão.';entry.append(p);}
    if(['review','conflict'].includes(op.state)){
@@ -204,7 +205,7 @@
      await mutate(next=>{const item=next.operations.find(x=>x.event.id===op.event.id);item.state=result.state;item.reason=note.value;});
      say('Registro conferido como não aplicado. Histórico preservado.');
     }));
-    form.append(dismiss);const manual=document.createElement('details'),label=document.createElement('summary');label.textContent='Conferir vínculo existente';manual.append(label,form);entry.append(manual);
+    form.append(dismiss);const manual=document.createElement('details'),label=document.createElement('summary');label.textContent='Resolver pendência';manual.append(label,form);entry.append(manual);
    }
    $('records').append(entry);
   }
@@ -385,10 +386,6 @@
    const stage=pending.filter(x=>x.event.kind===kind);
    for(let offset=0;offset<stage.length;offset+=20){
     const batch=stage.slice(offset,offset+20);
-    if(kind==='notify')for(const op of batch){
-     try{if(!await confirmNotice(op)){const fresh=await api('prepare');delete fresh.csrf_token;await mutate(next=>{next.snapshot=fresh;});say('Cliente e pacote salvos online. Envie o aviso e sincronize novamente para concluir a retirada.');return;}}
-     catch(error){op.reason=error.message;}
-    }
     const result=await api('import',formData({csrf_token:identity.csrf_token,payload:JSON.stringify({scope:state.scope,ids:batch.map(x=>x.event.id)})}));
     await mutate(next=>{for(const item of result.results){const op=next.operations.find(x=>x.event.id===item.id);if(op){op.state=item.state;op.reason=item.reason;op.linked_id=item.linked_id;if(item.state==='linked')imported++;}}});
    }

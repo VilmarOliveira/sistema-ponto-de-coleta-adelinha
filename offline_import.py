@@ -23,7 +23,7 @@ def resolve(db,ref,kind,operator_id):
     row=db.execute("SELECT linked_id FROM offline_operations WHERE id=? AND kind=? AND operator_id=? AND state='linked'",
                    (ref,kind,operator_id)).fetchone()
     if not row:
-        raise ValueError('Conclua a validação do cliente ou a importação do pacote anterior e tente sincronizar novamente.')
+        raise ValueError('Sincronize primeiro o cadastro do cliente e a entrada do pacote; depois tente novamente.')
     return row['linked_id']
 
 
@@ -51,8 +51,8 @@ def apply(db,event,staff,now,revision,contract=None):
             db.execute('SELECT pg_advisory_xact_lock(?)',(int(hashlib.sha256(('offline-client:'+cpf).encode()).hexdigest()[:15],16),))
         row=db.execute("SELECT * FROM clients WHERE REPLACE(REPLACE(REPLACE(cpf,'.',''),'-',''),' ','')=?",(cpf,)).fetchone()
         if row:
-            if not row['active'] or row['name'].strip().casefold()!=data['name'].strip().casefold() or (row['email'] or '').lower()!=data.get('email','').lower():
-                raise ValueError('CPF já cadastrado com dados divergentes ou inativo. Confira o vínculo existente.')
+            if not row['active']:
+                raise ValueError('Cliente inativo no sistema online. Confira o cadastro antes de continuar.')
             return kind,row['id'],'Cliente '+row['public_id']+' vinculado; cadastro existente preservado.'
         if data.get('registration_version')!=2 or data.get('terms_accept')!='yes' or not signature_data(data.get('signature','')):
             raise ValueError('Cadastro antigo ou incompleto: confira endereço, aceite e assinatura antes de importar.')
@@ -121,8 +121,6 @@ def apply(db,event,staff,now,revision,contract=None):
             raise ValueError('Aviso anterior ao recebimento. Confira o relógio e as datas.')
         if data['package_ref'].startswith('srv:') and revision(row)!=data['revision']:
             raise ValueError('Pacote alterado; confira o aviso.')
-        if not db.execute('SELECT operation_id FROM offline_notice_confirmations WHERE operation_id=?',(event['id'],)).fetchone():
-            raise ValueError('Envie o aviso ao cliente e confirme o envio para continuar a sincronização.')
         db.execute("UPDATE packages SET status='aguardando_retirada',notified_at=? WHERE id=?",(occurred.isoformat(),pid))
         return kind,pid,'Aviso de chegada registrado; prazo iniciado na data original.'
     if data['payment_method'] not in ('Pix AI','Dinheiro'):
