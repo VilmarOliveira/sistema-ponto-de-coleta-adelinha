@@ -111,7 +111,7 @@
   const registration=await navigator.serviceWorker.register('/offline/sw.js',{scope:'/offline/'});
   await navigator.serviceWorker.ready;
   if(registration.installing)await new Promise((resolve,reject)=>{const worker=registration.installing;worker.addEventListener('statechange',()=>{if(worker.state==='activated')resolve();if(worker.state==='redundant')reject(new Error('Não foi possível preparar as telas offline.'));});});
-  const cache=await caches.open('adelinha-offline-shell-v6');
+  const cache=await caches.open('adelinha-offline-shell-v7');
   for(const path of ['/static/offline/index.html','/static/offline/offline.css','/static/offline/offline.js','/static/offline/finance.js','/static/offline/qrcode.js'])if(!await cache.match(path))throw new Error('As telas offline não foram preparadas. Tente novamente conectado.');
  }
  function ensureReady(){
@@ -209,7 +209,7 @@
    }
    $('records').append(entry);
   }
-  renderOverview();showClient('package-client','client-info');
+  renderOverview();showClient('package-client','client-info');category();
   if(state.snapshot.contract)$('client-contract').textContent=state.snapshot.contract.label+'\n\n'+state.snapshot.contract.body;
   decorate($('workspace'));resetIdle();
  }
@@ -324,8 +324,15 @@
   await append('client',data);event.target.reset();clientSignature.clear();
  });});
  function category(){
-  const data=Object.fromEntries(new FormData($('package-form'))),sum=Number(data.width)+Number(data.height)+Number(data.length);
-  $('category').textContent=sum>150||Number(data.weight)>20?'Pacote acima do limite: não receber.':sum>0&&Number(data.weight)>0?((sum<=80&&Number(data.weight)<=10)?'Pequeno':'Grande')+' • Valor e cobertura do plano serão conferidos online.':'Informe peso e medidas.';
+  const data=Object.fromEntries(new FormData($('package-form'))),measures=['width','height','length','weight'].map(field=>Number(data[field]));
+  const [width,height,length,weight]=measures,sum=width+height+length,output=$('category');
+  if(measures.some(value=>!Number.isFinite(value)||value<=0)){output.textContent='Informe peso e medidas.';return;}
+  if(sum>150||weight>20){output.textContent='Pacote acima do limite: não receber.';return;}
+  const small=sum<=80&&weight<=10,label=small?'Pequeno':'Grande',cost=small?1:2,price=Number(state?.snapshot.prices?.[small?'small':'large']);
+  if(!Number.isFinite(price)){output.textContent=label+' • Valor indisponível. Atualize os dados online.';return;}
+  const client=projected().clients.find(c=>c.ref===data.client_ref);
+  const covered=!!(client?.plan&&Date.parse(client.plan.ends_at)>Date.now()&&client.plan.available>=cost);
+  output.textContent=label+' • '+OfflineFinance.money(covered?0:price)+(covered?' • Cobertura prevista do plano':'');
  }
  $('package-form').addEventListener('input',category);
  $('package-form').addEventListener('submit',event=>{event.preventDefault();task(async()=>{
