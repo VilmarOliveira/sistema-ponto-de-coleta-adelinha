@@ -90,7 +90,6 @@ def test_receive_notify_and_pickup_same_offline_package_resolve_dependencies(set
     pickup['data']['revisions']={}
     assert sync(client,snapshot,[received,notice,pickup]).status_code==200
     assert apply(client,snapshot,[received]).json['results'][0]['state']=='linked'
-    assert client.post('/offline/api/notice/'+notice['id'],data={'csrf_token':token(client),'confirmed':'yes'}).status_code==200
     result=apply(client,snapshot,[pickup,notice,received])
     assert all(r['state']=='linked' for r in result.json['results']),result.text
     package=query(app,"SELECT * FROM packages WHERE tracking='NEWTRACK'")[0]
@@ -99,12 +98,16 @@ def test_receive_notify_and_pickup_same_offline_package_resolve_dependencies(set
     assert len(query(app,'SELECT * FROM pickups'))==1
 
 
-def test_unvalidated_new_client_remains_pending_without_fabricated_consent(setup):
+def test_existing_cpf_links_even_when_offline_name_differs(setup):
     app,client=setup;snapshot=prepare(client)
-    new=event(name='Nome diferente',cpf='52998224725')
+    new=event(name='Nome diferente',cpf='52998224725',email='outro@example.test')
+    before=dict(query(app,'SELECT * FROM clients')[0])
     sync(client,snapshot,[new])
     result=apply(client,snapshot,[new])
-    assert result.json['results'][0]['state']=='conflict'
+    assert result.json['results'][0]['state']=='linked'
+    assert dict(query(app,'SELECT * FROM clients')[0])==before
+    assert len(query(app,'SELECT * FROM clients'))==1
+    apply(client,snapshot,[new])
     assert len(query(app,'SELECT * FROM clients'))==1
 
 
@@ -137,7 +140,6 @@ def test_own_offline_notice_does_not_become_false_revision_conflict(setup):
     snapshot=prepare(client);notice=event('notify',package_ref='srv:1',revision=snapshot['packages'][0]['revision'])
     pickup=modern_pickup(snapshot)
     sync(client,snapshot,[notice,pickup])
-    assert client.post('/offline/api/notice/'+notice['id'],data={'csrf_token':token(client),'confirmed':'yes'}).status_code==200
     result=apply(client,snapshot,[notice,pickup])
     assert all(x['state']=='linked' for x in result.json['results']),result.text
 
@@ -201,7 +203,7 @@ def new_client(snapshot,**extra):
         contract_version=snapshot['contract']['version'],contract_digest=snapshot['contract']['digest'],**extra)
 
 
-def test_new_client_official_sequence_then_notice_confirmation_then_pickup(setup):
+def test_new_client_official_sequence_then_notice_and_pickup_without_prompt(setup):
     from client_compliance import diagnostics
     app,client=setup;snapshot=prepare(client)
     db=DatabaseConnection(app.config['DATABASE']);db.execute("UPDATE id_sequences SET last_value=41 WHERE prefix='CLIPCA'")
@@ -218,24 +220,24 @@ def test_new_client_official_sequence_then_notice_confirmation_then_pickup(setup
     entries=[owner,package,notice,pickup]
     assert sync(client,snapshot,entries).status_code==200
     first=apply(client,snapshot,list(reversed(entries)))
-    assert [r['state'] for r in first.json['results']]==['linked','linked','conflict','conflict'],first.text
+    assert [r['state'] for r in first.json['results']]==['linked','linked','linked','linked'],first.text
     saved=dict(query(app,"SELECT * FROM clients WHERE cpf='11144477735'")[0])
     assert saved['public_id']=='CLIPCA-42'
     assert saved['password_hash'] is None and saved['confirmation_validated_at'] is None
     assert {'email_confirmation','password'}<={x['key'] for x in diagnostics(saved)}
-    assert not query(app,'SELECT * FROM pickups')
+    assert len(query(app,'SELECT * FROM pickups'))==1
+    assert not query(app,'SELECT * FROM offline_notice_confirmations')
     request=client.get('/offline/api/notice/'+notice['id'])
     assert request.status_code==200 and request.json['package_code'].startswith('PCTPCA-')
     assert request.json['url'].startswith('https://wa.me/') and not request.json['confirmed']
     assert 'não reinicia' in request.json['message']
     assert client.post('/offline/api/notice/'+notice['id'],data={'csrf_token':token(client)}).status_code==400
-    assert client.post('/offline/api/notice/'+notice['id'],data={'csrf_token':token(client),'confirmed':'yes'}).status_code==200
     final=apply(client,snapshot,entries)
     assert all(r['state']=='linked' for r in final.json['results']),final.text
     assert len(query(app,'SELECT * FROM pickups'))==1
     apply(client,snapshot,entries)
     assert len(query(app,'SELECT * FROM clients'))==2 and len(query(app,'SELECT * FROM pickups'))==1
-    assert len(query(app,'SELECT * FROM offline_notice_confirmations'))==1
+    assert not query(app,'SELECT * FROM offline_notice_confirmations')
     assert datetime.fromisoformat(query(app,'SELECT picked_at FROM pickups')[0]['picked_at'])==datetime.fromisoformat(pickup['created_at'])
 
 
@@ -272,6 +274,38 @@ def test_postgres_new_offline_client_notice_and_pickup():
         db=DatabaseConnection(scoped)
         db.execute("INSERT INTO staff_users(id,public_id,name,email,password_hash,role,created_at) VALUES(1,'ADMPCA-1','Fixture','fixture@example.test','unused','administrador',?)",(datetime.now(timezone.utc).isoformat(),))
         db.commit();db.close();login(client)
-        test_new_client_official_sequence_then_notice_confirmation_then_pickup((app,client))
+        test_new_client_official_sequence_then_notice_and_pickup_without_prompt((app,client))
     finally:
         with psycopg.connect(url,autocommit=True) as root: root.execute('DROP SCHEMA '+schema+' CASCADE')
+
+
+def test_existing_cpf_imports_entries_and_pickups_without_changing_profile(setup):
+    app,client=setup;snapshot=prepare(client)
+    original=dict(query(app,'SELECT * FROM clients')[0])
+    sequence=query(app,"SELECT last_value FROM id_sequences WHERE prefix='CLIPCA'")[0]['last_value']
+    owner=event(name='Nome digitado offline',cpf=original['cpf'],email='diferente@example.test')
+    package=event('package',client_ref=owner['id'],plan_covered=False)
+    notice=event('notify',package_ref=package['id'],revision='')
+    pickup=modern_pickup(snapshot,package_refs=[package['id']]);pickup['data']['revisions']={}
+    entries=[owner,package,notice,pickup]
+    assert sync(client,snapshot,entries).status_code==200
+    result=apply(client,snapshot,list(reversed(entries)))
+    assert all(r['state']=='linked' for r in result.json['results']),result.text
+    assert len(query(app,'SELECT * FROM clients'))==1
+    assert dict(query(app,'SELECT * FROM clients')[0])==original
+    assert query(app,"SELECT last_value FROM id_sequences WHERE prefix='CLIPCA'")[0]['last_value']==sequence
+    assert query(app,"SELECT client_id FROM packages WHERE tracking='NEWTRACK'")[0]['client_id']==original['id']
+    assert len(query(app,'SELECT * FROM pickups'))==1
+    assert not query(app,'SELECT * FROM offline_notice_confirmations')
+    apply(client,snapshot,entries)
+    assert len(query(app,'SELECT * FROM pickups'))==1
+
+
+def test_inactive_cpf_is_not_recreated_or_reactivated(setup):
+    app,client=setup;snapshot=prepare(client)
+    db=DatabaseConnection(app.config['DATABASE']);db.execute('UPDATE clients SET active=0 WHERE id=1');db.commit();db.close()
+    owner=event(cpf='52998224725')
+    sync(client,snapshot,[owner]);result=apply(client,snapshot,[owner])
+    assert result.json['results'][0]['state']=='conflict'
+    assert len(query(app,'SELECT * FROM clients'))==1
+    assert query(app,'SELECT active FROM clients')[0]['active']==0

@@ -37,22 +37,19 @@ queda; a primeira abertura exige conexão. A preparação vale sete dias.
 
 ## Sincronização
 
-Clicar Sincronizar agora, conectado e autenticado com o mesmo operador/ambiente.
+Clicar Sincronizar dados, conectado e autenticado com o mesmo operador/ambiente.
 O diário é primeiro guardado idempotentemente em offline_operations. Depois o
 servidor incorpora os registros compatíveis às tabelas operacionais:
 
 1. Cria o novo cliente completo usando a sequência oficial CLIPCA no servidor.
    Preserva o aceite e assinatura locais do contrato vigente, com e-mail e senha
-   pendentes. Mesmo CPF/nome/e-mail vincula ao existente; divergências exigem revisão.
+   pendentes. CPF existente ativo vincula ao cadastro online, sem sobrescrever nome, contato ou outros dados com o rascunho offline. Cliente inativo exige revisão.
 2. Cria pacote oficial com data original, revalida exigências do cliente e aplica
    os créditos pela mesma função do sistema online. Diferença de cobertura gera
    conflito e desfaz a criação e o consumo daquele registro.
-3. Solicita o envio manual do aviso pelo WhatsApp com os códigos oficiais.
-   O atendente pode copiar a mensagem para outro canal e só confirma após enviar.
-   A confirmação é persistida; continuar depois preserva cliente e pacote já criados
-   e deixa a retirada pendente. Retomar não reenvia avisos confirmados. O texto
-   identifica o histórico offline, sem anunciar um novo prazo ou nova cobrança.
-   Registra a data original do aviso e a data real de confirmação do envio separadamente.
+3. Importa o aviso registrado offline com sua data original, sem reiniciar prazo.
+   Enviar a mensagem ao cliente fica separado, no botão opcional do registro de aviso.
+   A importação não afirma que uma nova mensagem foi enviada e não espera o WhatsApp.
 4. Cria retirada, itens e comprovante com assinatura, data original, valores,
    modalidade, observação e responsável. Pagamento fica paid_manual ou zero_total,
    nunca paid_api. Cada pacote tem uma única retirada.
