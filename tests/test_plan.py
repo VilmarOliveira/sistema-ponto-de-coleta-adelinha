@@ -54,7 +54,7 @@ class FakeFlow:
             "notification_url": order["callback_url"],
             "user": {"cpf_cnpj": owner["cpf"]},
             "qr_code_text": "000201-fixture-pix",
-            "qr_code_expires_at": "2026-11-30 10:00:00",
+            "qr_code_expires_at": (datetime.now(TZ)+timedelta(hours=2)).isoformat(),
         }
         if card:
             data.update(

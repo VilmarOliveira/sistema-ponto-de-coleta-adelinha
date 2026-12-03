@@ -67,6 +67,32 @@ fs.mkdirSync(out, {recursive:true});
       assert.ok(Math.abs(shortcuts.x+shortcuts.width/2-width/2)<2);
       const methods = await page.locator('[name=payment_method]').evaluateAll(els=>els.map(e=>e.value));
       assert.deepEqual(methods,['Pix Fast','Pix AI','Dinheiro']);
+      let switched=false,switchCalls=0;
+      const summary={total:4.9,fast_available:true,pix_zero_total:false,pix_configured:true,package_coverage:[],package_total_display:'R$ 4,90',surcharge_display:'R$ 0,00',discount_display:'R$ 0,00',total_display:'R$ 4,90',payment_url:'/painel/retirada/pix-fast/fixture',pix_code:'fixture',qr_code:'data:image/gif;base64,R0lGODlhAQABAAAAACw='};
+      await page.route('**/painel/retirada/resumo',route=>{
+        const method=route.request().postData().match(/name="payment_method"\r?\n\r?\n([^\r\n]+)/)?.[1];
+        const held=!switched&&method!=='Pix Fast';
+        return route.fulfill({status:held?409:200,json:held?{error:'Pix reservado',payment_url:summary.payment_url,switch_required:true,switch_order_ids:['fixture']}:summary});
+      });
+      await page.route('**/painel/retirada/trocar-modalidade',route=>{switchCalls++;switched=true;return route.fulfill({json:{switched:true,message:'Modalidade liberada.'}});});
+      await page.locator('[name="package_ids"]').first().check();
+      await page.locator('[name="payment_method"][value="Pix Fast"]').check();
+      await page.locator('#existing-pickup-fast').waitFor({state:'visible'});
+      const buttons=await page.locator('.pickup-payment-actions>.button:visible').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return {y:r.y,height:r.height};}));
+      if(width>=768)assert.ok(buttons.every(r=>Math.abs(r.y-buttons[0].y)<2&&Math.abs(r.height-buttons[0].height)<2),'payment buttons misaligned');
+      assert.equal(await page.locator('#generate-pickup-advance svg[data-icon="wallet-clock"]').count(),1);
+      page.once('dialog',dialog=>dialog.dismiss());
+      await page.locator('[name="payment_method"][value="Dinheiro"]').check();
+      await page.waitForFunction(()=>document.querySelector('[name="payment_method"][value="Pix Fast"]').checked);
+      assert.equal(switchCalls,0,'cancelled switch must not call API');
+      page.on('dialog',dialog=>dialog.accept());
+      const switchResponse=page.waitForResponse(response=>response.url().endsWith('/painel/retirada/trocar-modalidade'));
+      await page.locator('[name="payment_method"][value="Pix AI"]').check();
+      await switchResponse;
+      await page.waitForFunction(()=>!document.querySelector('#pix-area').hidden);
+      assert.equal(switchCalls,1);
+      await page.unroute('**/painel/retirada/resumo');await page.unroute('**/painel/retirada/trocar-modalidade');
+
       await visit('/painel/configuracoes','settings');
       assert.equal(await page.locator('.settings-card').filter({hasText:'Envio de códigos'}).locator('svg[data-icon="mail-code"]').count(),1);
 

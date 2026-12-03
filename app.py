@@ -1915,7 +1915,7 @@ def create_app(test_config=None):
         if held:
             payment_url=url_for('pickup_payments.payment',oid=held[0]['order_id'])
             if request.form.get('payment_method')!='Pix Fast':
-                return {'error':'Há Pix Fast reservado para esses pacotes. Consulte ou cancele antes de mudar a modalidade.','payment_url':payment_url},400
+                return {'error':'Há Pix Fast reservado para esses pacotes. Consulte ou cancele antes de mudar a modalidade.','payment_url':payment_url,'switch_required':True,'switch_order_ids':[row['order_id'] for row in held]},409
         setting = db().execute("SELECT pix_receiver_name,pix_key,pix_key_type FROM settings WHERE id=1").fetchone()
         receiver = setting["pix_receiver_name"]
         payload = pix_payload(setting["pix_key"], receiver, float(final_total)) if receiver and setting["pix_key_type"]=="CNPJ" and final_total > 0 and not is_test_environment(app.config) else None
