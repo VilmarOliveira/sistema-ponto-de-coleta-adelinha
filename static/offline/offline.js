@@ -111,7 +111,7 @@
   const registration=await navigator.serviceWorker.register('/offline/sw.js',{scope:'/offline/'});
   await navigator.serviceWorker.ready;
   if(registration.installing)await new Promise((resolve,reject)=>{const worker=registration.installing;worker.addEventListener('statechange',()=>{if(worker.state==='activated')resolve();if(worker.state==='redundant')reject(new Error('Não foi possível preparar as telas offline.'));});});
-  const cache=await caches.open('adelinha-offline-shell-v7');
+  const cache=await caches.open('adelinha-offline-shell-v8');
   for(const path of ['/static/offline/index.html','/static/offline/offline.css','/static/offline/offline.js','/static/offline/finance.js','/static/offline/qrcode.js'])if(!await cache.match(path))throw new Error('As telas offline não foram preparadas. Tente novamente conectado.');
  }
  function ensureReady(){
@@ -236,13 +236,21 @@
  function updateQuote(){
   if(!state)return;
   $('pix-qr').replaceChildren();$('pix-code').value='';$('confirm-pickup').checked=false;
-  $('offline-pix').hidden=$('offline-payment-method').value!=='Pix AI';
-  const pix=state.snapshot.pix;
-  $('pix-recipient').textContent=pix?.enabled?'Titular: '+pix.receiver_name+' • Chave: '+pix.key:'Pix não preparado neste ambiente. Atualize os dados online.';
+  const selected=$('offline-payment-method').value==='Pix AI';$('offline-pix').hidden=!selected;
+  const pix=state.snapshot.pix,status=$('offline-pix-status');status.textContent='';status.classList.remove('error');
+  $('pix-recipient').textContent=pix?.enabled?'Titular: '+pix.receiver_name+' • Chave: '+pix.key:'Chave Pix não preparada. Conecte e atualize os dados do aparelho.';
   try{
    const q=currentQuote();$('pickup-form').elements.amount.value=q.total.toFixed(2);
    $('offline-totals').textContent='Pacotes: '+OfflineFinance.money(q.base)+' • Atraso: '+OfflineFinance.money(q.late)+' → Acréscimo: '+OfflineFinance.money(q.surcharge)+' → Desconto: '+OfflineFinance.money(q.discount)+' → Total a pagar: '+OfflineFinance.money(q.total);
-  }catch(error){$('offline-totals').textContent=error.message;$('pickup-form').elements.amount.value='';}
+   if(selected){
+    if(!selectedPackages().length){status.textContent='Selecione os pacotes para gerar o Pix.';return;}
+    if(q.total===0){status.textContent='Total zero. Não é necessário pagar Pix.';return;}
+    makePix();status.textContent='Pix pronto. Confira o crédito no seu banco antes de confirmar o recebimento.';
+   }
+  }catch(error){
+   if(selected){status.textContent=error.message;status.classList.add('error');}
+   else $('offline-totals').textContent=error.message;
+  }
  }
  function makePix(){
   const q=currentQuote(),code=OfflineFinance.pix(state.snapshot.pix,q.total),qr=qrcode(0,'M');qr.addData(code);qr.make();
@@ -283,7 +291,8 @@
  $('package-search').addEventListener('input',renderOverview);
  $('package-client').addEventListener('change',()=>{showClient('package-client','client-info');category();});
  $('pickup-form').addEventListener('input',e=>{if(['surcharge_amount','surcharge_reason','discount_amount','discount_percent','payment_method','package_refs'].includes(e.target.name))updateQuote();});
- $('generate-pix').addEventListener('click',()=>{try{makePix();say('Pix gerado neste PC. Confira o crédito no banco antes de confirmar a retirada.');}catch(error){say(error.message,true);}});
+ $('generate-pix').addEventListener('click',updateQuote);
+ $('offline-payment-method').addEventListener('change',updateQuote);
  $('copy-pix').addEventListener('click',()=>task(async()=>{if(!$('pix-code').value)makePix();try{await navigator.clipboard.writeText($('pix-code').value);say('Código Pix copiado.');}catch(_){$('pix-code').select();say('Selecione o código e use Ctrl+C para copiar.');}}));
  let drawing=false,signed=false;
  const canvas=$('signature'),ctx=canvas.getContext('2d');

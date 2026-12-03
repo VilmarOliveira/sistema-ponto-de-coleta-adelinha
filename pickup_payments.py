@@ -1037,6 +1037,59 @@ def install(
                 )
             }, 400
 
+    @bp.post('/painel/retirada/trocar-modalidade')
+    @staff_required
+    def switch_method():
+        permission()
+        try:
+            ids=sorted(set(int(x) for x in request.form.getlist('package_ids')))
+            expected=set(request.form.getlist('switch_order_ids'))
+            method=request.form.get('payment_method')
+            if not ids or len(ids)>150 or method not in ('Pix AI','Dinheiro') or request.form.get('confirm_switch')!='yes' or not expected:
+                raise ValueError('Confirme os pacotes e a troca para Pix AI ou Dinheiro.')
+            marks=','.join('?' for _ in ids)
+            held=db().execute('SELECT DISTINCT order_id FROM pickup_payment_reservations WHERE package_id IN ('+marks+')',tuple(ids)).fetchall()
+            if {r['order_id'] for r in held}!=expected:
+                raise ValueError('A cobrança mudou. Consulte a seleção novamente antes de trocar.')
+            import plan_routes
+            api=plan_routes.gateway(app)
+            for oid in sorted(expected):
+                item=order(oid)
+                if item['local_method']!='Pix Fast' or item['superseded_at'] or item['archived_at']:
+                    raise ValueError('Esta cobrança exige conferência antes de trocar.')
+                covered={p['id'] for p in json.loads(item['snapshot'])['packages']}
+                if not covered.issubset(ids):
+                    raise ValueError('Selecione todos os pacotes da cobrança anterior para trocar.')
+                data=api.get(item['transaction_id']) if item['transaction_id'] else api.find(dict(item))
+                if not data:raise ValueError('Não foi possível consultar o Pix Fast. A cobrança foi preservada.')
+                validate(item,data)
+                apply(db(),oid,data,now())
+                checked=order(oid)
+                if checked['paid_at'] or checked['state'] in ('paid','delivered'):
+                    return {'error':'Pix Fast já pago. Consulte o pagamento antes de cobrar novamente.','payment_url':url_for('pickup_payments.payment',oid=oid)},409
+                if checked['error_code'] or checked['state'] not in ('pending','expired','cancelled'):
+                    raise ValueError('Pix Fast em análise. Aguarde a confirmação antes de trocar.')
+            db().commit();db().begin_write()
+            packages=db().execute('SELECT id FROM packages WHERE id IN ('+marks+") AND status='aguardando_retirada' ORDER BY id"+(' FOR UPDATE' if db().postgres else ''),tuple(ids)).fetchall()
+            if len(packages)!=len(ids):raise ValueError('A seleção mudou. Confira os pacotes.')
+            held=db().execute('SELECT DISTINCT order_id FROM pickup_payment_reservations WHERE package_id IN ('+marks+')',tuple(ids)).fetchall()
+            if not {r['order_id'] for r in held}.issubset(expected):raise ValueError('Outra cobrança reservou a seleção. Consulte novamente.')
+            assert_no_group_review(db(),ids)
+            for oid in sorted(expected):
+                locked=db().execute('SELECT * FROM pickup_payment_orders WHERE id=?'+(' FOR UPDATE' if db().postgres else ''),(oid,)).fetchone()
+                if locked['paid_at'] or locked['error_code'] or locked['superseded_at'] or locked['state'] not in ('pending','expired','cancelled') or not locked['checked_at'] or ps.parse(locked['checked_at'])<now()-timedelta(seconds=20):
+                    raise ValueError('O Pix mudou durante a consulta. Confira antes de trocar.')
+                if locked['state']=='pending':
+                    db().execute("UPDATE pickup_payment_orders SET superseded_at=?,cancel_state='manual_switch' WHERE id=?",(ps.iso(now()),oid))
+                db().execute('DELETE FROM pickup_payment_reservations WHERE order_id=?',(oid,))
+                db().execute('INSERT INTO audit_logs(actor,action,entity_type,details,created_at) VALUES(?,?,?,?,?)',
+                    (str(session.get('staff_user_id') or session.get('staff')),'trocar_modalidade','pagamento',oid+': '+method,ps.iso(now())))
+            db().commit()
+            return {'switched':True,'message':'Modalidade liberada. Não utilize o QR Code Fast anterior; eventual pagamento tardio ficará em conferência.'}
+        except (ValueError,GatewayError,DatabaseIntegrityError) as error:
+            db().rollback()
+            return {'error':str(error) if isinstance(error,ValueError) else 'Não foi possível validar o Pix Fast. A reserva foi preservada.'},409
+
     @bp.post("/painel/retirada/antecipar")
     @staff_required
     def staff_advance():
@@ -1049,6 +1102,7 @@ def install(
         return create_charge(client_id=session["client_id"], advance=True)
 
     def advance_label(item):
+        if item["superseded_at"] and not item["error_code"]:return "Modalidade substituída pela equipe"
         if item["error_code"] in REVIEW_CODES:
             return "Pagamento em conferência"
         if item["state"] == "paid" and not item["error_code"]:
@@ -1108,7 +1162,7 @@ def install(
     @client_required
     def client_payment_status(oid):
         item = client_order(oid)
-        if item["superseded_by"]:
+        if item["superseded_at"]:
             return {"state": "superseded", "label": "Cobrança substituída", "done": True, "pix_available": False}
         refresh_ancestors(db(), app, oid, now())
         refresh(db(), app, oid, now())
@@ -1276,7 +1330,7 @@ def install(
     def status(oid):
         permission()
         item = order(oid)
-        if item["superseded_by"]:
+        if item["superseded_at"]:
             return {"state":"superseded", "label":"Cobrança substituída", "done":True, "pix_available":False}
         refresh_ancestors(db(), app, oid, now())
         refresh(db(), app, oid, now())
