@@ -85,3 +85,43 @@ def test_pdf_wraps_long_text_and_adds_pages_without_losing_packages():
 
     assert len(re.findall(rb"/Type /Page\b", content)) >= 2
     assert b"Total final pago: R$ 6,00" in content
+
+
+@pytest.mark.parametrize("mode", ["RGBA", "LA", "P", "RGB"])
+def test_pdf_signature_has_white_background_and_keeps_black_and_antialiased_strokes(mode):
+    import base64
+    import zlib
+    from io import BytesIO
+    from PIL import Image
+
+    source = Image.new(mode, (3, 1))
+    if mode == "RGBA":
+        source.putdata([(0, 0, 0, 0), (0, 0, 0, 255), (0, 0, 0, 128)])
+    elif mode == "LA":
+        source.putdata([(0, 0), (0, 255), (0, 128)])
+    elif mode == "P":
+        source.putpalette([0] * 768)
+        source.putdata([0, 1, 2])
+        source.info["transparency"] = bytes([0, 255, 128])
+    else:
+        source.putdata([(255, 255, 255), (0, 0, 0), (127, 127, 127)])
+    png = BytesIO()
+    source.save(png, format="PNG")
+    original = "data:image/png;base64," + base64.b64encode(png.getvalue()).decode()
+    record = withdrawal()
+    record["signature"] = original
+    pdf = build_receipt_pdf(record, [package()], "Endereço do ponto").getvalue()
+    embedded = []
+    for match in re.finditer(rb"<<(.*?)>>\s*stream\r?\n?(.*?)endstream", pdf, re.S):
+        header, data = match.groups()
+        if b"/Subtype /Image" not in header or b"/Width 3" not in header:
+            continue
+        assert b"/ColorSpace /DeviceRGB" in header
+        assert b"/SMask" not in header
+        if b"/ASCII85Decode" in header:
+            data = base64.a85decode(data.strip(), adobe=True)
+        if b"/FlateDecode" in header:
+            data = zlib.decompress(data)
+        embedded.append(data)
+    assert embedded == [bytes([255, 255, 255, 0, 0, 0, 127, 127, 127])]
+    assert record["signature"] == original
