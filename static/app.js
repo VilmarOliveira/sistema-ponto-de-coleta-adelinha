@@ -352,11 +352,11 @@ async function updatePayment(event) {
   submitPickup.textContent = 'Confirmar retirada';
   const fastArea=document.querySelector('#pickup-fast-area');
   if(fastArea)fastArea.hidden=method!=='Pix Fast';
-  submitPickup.disabled=method==='Pix Fast';
+  submitPickup.disabled=true;
   document.querySelector('#payment-confirmation-text').textContent = method === 'Pix AI'
     ? 'Conferi o pagamento Pix na conta e confirmo o recebimento.'
     : 'Conferi o recebimento em dinheiro.';
-  pixArea.hidden = method !== 'Pix AI';
+  pixArea.hidden = true;
   if (!ids.length) { const fast=pickupForm.querySelector('[value="Pix Fast"]');fast.disabled=false;document.querySelector('#pickup-fast-range').hidden=true;return; }
   const body = new FormData();
   ids.forEach((checkbox) => body.append('package_ids', checkbox.value));
@@ -389,6 +389,8 @@ async function updatePayment(event) {
     return;
   }
 
+  submitPickup.disabled=method==='Pix Fast';
+  pixArea.hidden=method!=='Pix AI';
   const fastOption=pickupForm.querySelector('[value="Pix Fast"]');
   const outside=data.total>0 && !data.fast_available;
   fastOption.disabled=outside;
