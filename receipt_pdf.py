@@ -3,6 +3,8 @@ import base64
 from datetime import datetime
 from io import BytesIO
 
+from PIL import Image
+
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -120,7 +122,14 @@ class _ReceiptCanvas:
         self.line("Assinatura de quem retirou:", bold=True)
         if value and value.startswith("data:image/png;base64,"):
             image_data = base64.b64decode(value.split(",", 1)[1])
-            self.pdf.drawImage(ImageReader(BytesIO(image_data)), self.margin, self.y - 92,
+            # Canvas PNGs contain transparent black pixels. Flatten only the
+            # PDF rendering on white; keep the original stored evidence intact.
+            with Image.open(BytesIO(image_data)) as original:
+                signature = original.convert("RGBA")
+                background = Image.new("RGBA", signature.size, "white")
+                background.alpha_composite(signature)
+                rendered = background.convert("RGB")
+            self.pdf.drawImage(ImageReader(rendered), self.margin, self.y - 92,
                                width=260, height=88, preserveAspectRatio=True, anchor="sw")
             self.y -= 98
         else:
