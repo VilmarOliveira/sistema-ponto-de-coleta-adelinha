@@ -70,7 +70,7 @@ fs.mkdirSync(out, {recursive:true});
       let switched=false,switchCalls=0;
       const summary={total:4.9,fast_available:true,pix_zero_total:false,pix_configured:true,package_coverage:[],package_total_display:'R$ 4,90',surcharge_display:'R$ 0,00',discount_display:'R$ 0,00',total_display:'R$ 4,90',payment_url:'/painel/retirada/pix-fast/fixture',pix_code:'fixture',qr_code:'data:image/gif;base64,R0lGODlhAQABAAAAACw='};
       await page.route('**/painel/retirada/resumo',route=>{
-        const method=new URLSearchParams(route.request().postData()).get('payment_method');
+        const method=route.request().postData().match(/name="payment_method"\r?\n\r?\n([^\r\n]+)/)?.[1];
         const held=!switched&&method!=='Pix Fast';
         return route.fulfill({status:held?409:200,json:held?{error:'Pix reservado',payment_url:summary.payment_url,switch_required:true,switch_order_ids:['fixture']}:summary});
       });
@@ -86,7 +86,9 @@ fs.mkdirSync(out, {recursive:true});
       await page.waitForFunction(()=>document.querySelector('[name="payment_method"][value="Pix Fast"]').checked);
       assert.equal(switchCalls,0,'cancelled switch must not call API');
       page.on('dialog',dialog=>dialog.accept());
+      const switchResponse=page.waitForResponse(response=>response.url().endsWith('/painel/retirada/trocar-modalidade'));
       await page.locator('[name="payment_method"][value="Pix AI"]').check();
+      await switchResponse;
       await page.waitForFunction(()=>!document.querySelector('#pix-area').hidden);
       assert.equal(switchCalls,1);
       await page.unroute('**/painel/retirada/resumo');await page.unroute('**/painel/retirada/trocar-modalidade');
