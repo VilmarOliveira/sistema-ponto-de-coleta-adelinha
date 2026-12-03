@@ -342,7 +342,7 @@ const discountPercent = document.querySelector('#discount-percent');
 const surchargeAmount = document.querySelector('#surcharge-amount');
 const surchargeReason = document.querySelector('#surcharge-reason');
 let paymentRequest = 0;
-async function updatePayment() {
+async function updatePayment(event) {
   if (!pickupForm) return;
   const currentRequest = ++paymentRequest;
   confirmation.checked = false;
@@ -371,7 +371,23 @@ async function updatePayment() {
   if (currentRequest !== paymentRequest) return;
   const error=document.querySelector('#pickup-payment-error');error.hidden=response.ok;error.textContent=data.error||'';
   const link=document.querySelector('#existing-pickup-fast');link.hidden=!data.payment_url;if(data.payment_url)link.href=data.payment_url;
-  if (!response.ok) {pixArea.hidden=true;submitPickup.disabled=true;if(data.payment_url)fastArea.hidden=false;return;}
+  if (!response.ok) {
+    pixArea.hidden=true;submitPickup.disabled=true;if(data.payment_url)fastArea.hidden=false;
+    if(data.switch_required&&['Pix AI','Dinheiro'].includes(method)&&event?.target?.name==='payment_method'){
+      if(!confirm('Há um Pix Fast pendente. Deseja trocar para '+method+'? O QR Code Fast anterior não deve ser utilizado e pode continuar válido no banco.')){
+        pickupForm.querySelector('[value="Pix Fast"]').checked=true;return updatePayment();
+      }
+      body.append('confirm_switch','yes');(data.switch_order_ids||[]).forEach(id=>body.append('switch_order_ids',id));
+      const radios=[...pickupForm.querySelectorAll('[name="payment_method"]')];radios.forEach(input=>input.disabled=true);
+      try{
+        const switched=await fetch('/painel/retirada/trocar-modalidade',{method:'POST',body});const result=await switched.json();
+        if(!switched.ok){error.hidden=false;error.textContent=result.error||'Não foi possível trocar. Consulte o Pix Fast.';if(result.payment_url){link.hidden=false;link.href=result.payment_url;}return;}
+        alert(result.message);return updatePayment();
+      }catch(_){error.hidden=false;error.textContent='Não foi possível consultar o pagamento. Confira a conexão e tente novamente.';}
+      finally{radios.forEach(input=>input.disabled=false);}
+    }
+    return;
+  }
 
   const fastOption=pickupForm.querySelector('[value="Pix Fast"]');
   const outside=data.total>0 && !data.fast_available;
