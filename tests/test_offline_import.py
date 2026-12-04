@@ -85,6 +85,7 @@ def test_surcharge_then_discount_matches_existing_online_calculation(setup):
 
 def test_receive_notify_and_pickup_same_offline_package_resolve_dependencies(setup):
     app,client=setup;snapshot=prepare(client);received=event('package',plan_covered=False,plan_cycle_id=None)
+    received['data'].pop('shelf')
     notice=event('notify',package_ref=received['id'],revision='')
     pickup=modern_pickup(snapshot,package_refs=[received['id']])
     pickup['data']['revisions']={}
@@ -94,6 +95,7 @@ def test_receive_notify_and_pickup_same_offline_package_resolve_dependencies(set
     assert all(r['state']=='linked' for r in result.json['results']),result.text
     package=query(app,"SELECT * FROM packages WHERE tracking='NEWTRACK'")[0]
     assert package['status']=='retirado' and package['offline_operation_id']==received['id']
+    assert package['shelf']==''
     assert datetime.fromisoformat(package['notified_at'])==datetime.fromisoformat(notice['created_at'])
     assert len(query(app,'SELECT * FROM pickups'))==1
 

@@ -721,3 +721,22 @@ def test_support_button_and_client_login_without_legacy_notice(client):
     assert ">Fale com a gente<" in page
     assert "Cliente antigo?" not in page
     assert "Procure a equipe presencialmente" not in page
+
+
+def test_package_without_shelf_and_edit_preserves_history(app, client):
+    register(client)
+    login(client)
+    data = dict(client_id=1, tracking="NOSHELF1", width="10", height="10", length="10", weight="1", csrf_token=token(client))
+    response = client.post("/pacotes", data=data, follow_redirects=True)
+    assert response.status_code == 200
+    with sqlite3.connect(app.config["DATABASE"]) as db:
+        assert db.execute("SELECT shelf FROM packages WHERE tracking='NOSHELF1'").fetchone() == ("",)
+        db.execute("UPDATE packages SET shelf='HISTORICO' WHERE tracking='NOSHELF1'")
+    for path in ("/painel", "/painel/pacotes/1/editar"):
+        page = client.get(path)
+        assert 'name="shelf"' not in page.text
+        assert 'Prateleira' not in page.text
+    response = client.post("/painel/pacotes/1/editar", data={**data, "tracking": "EDITNOSHELF"}, follow_redirects=True)
+    assert response.status_code == 200
+    with sqlite3.connect(app.config["DATABASE"]) as db:
+        assert db.execute("SELECT tracking,shelf FROM packages WHERE id=1").fetchone() == ("EDITNOSHELF", "HISTORICO")
