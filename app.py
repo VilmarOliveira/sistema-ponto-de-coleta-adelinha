@@ -417,9 +417,9 @@ def create_app(test_config=None):
 
     def validate_package_form(exclude_package_id=None):
         data = package_form_data()
-        tracking, shelf = data["tracking"].strip(), data["shelf"].strip()
-        if not tracking or not shelf or not re.fullmatch(r"[A-Za-z0-9]+", tracking) or not re.fullmatch(r"[A-Za-z0-9]+", shelf):
-            raise ValueError("Rastreio e prateleira são obrigatórios e devem conter somente letras e números.")
+        tracking = data["tracking"].strip()
+        if not tracking or not re.fullmatch(r"[A-Za-z0-9]+", tracking):
+            raise ValueError("Rastreio é obrigatório e deve conter somente letras e números.")
         try:
             client_id = int(data["client_id"])
             numbers = [float(data[key].replace(",", ".")) for key in ("width", "height", "length", "weight")]
@@ -1850,7 +1850,7 @@ def create_app(test_config=None):
                 price = 0
             width, height, length, weight = numbers
             updated = db().execute("""UPDATE packages SET client_id=?,tracking=?,width=?,height=?,length=?,weight=?,shelf=?,category=?,base_price=? WHERE id=? AND status='aguardando_aviso' AND NOT EXISTS(SELECT 1 FROM pickup_packages WHERE package_id=?)""",
-                (selected_client["id"], data["tracking"].strip(), width, height, length, weight, data["shelf"].strip(), category, price, package_id, package_id))
+                (selected_client["id"], data["tracking"].strip(), width, height, length, weight, data["shelf"].strip() if "shelf" in request.form else package["shelf"], category, price, package_id, package_id))
             if updated.rowcount != 1:
                 db().rollback()
                 flash("O status mudou e o pacote não pode mais ser editado.", "error")

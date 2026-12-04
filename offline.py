@@ -110,9 +110,9 @@ def validate_event(event, stamp):
     elif kind == 'package':
         clean = {'client_ref': reference(data.get('client_ref')),
                  'tracking': text(data,'tracking',100).upper(),
-                 'shelf': text(data,'shelf',30), 'notes': text(data,'notes',1000,False)}
-        if not re.fullmatch(r'[A-Za-z0-9]+',clean['tracking']) or not re.fullmatch(r'[A-Za-z0-9]+',clean['shelf']):
-            raise ValueError('Rastreio e prateleira devem conter somente letras e números.')
+                 'shelf': text(data,'shelf',30,False), 'notes': text(data,'notes',1000,False)}
+        if not re.fullmatch(r'[A-Za-z0-9]+',clean['tracking']):
+            raise ValueError('Rastreio deve conter somente letras e números.')
         for key in ('width','height','length','weight'):
             try:
                 value = float(data.get(key))
