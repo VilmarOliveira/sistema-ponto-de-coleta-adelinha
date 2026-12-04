@@ -242,8 +242,8 @@ def install(app, db, login_required, current_staff, now, current_contract):
         return response
 
     @bp.get('/')
-    @authorized
-    def page(staff):
+    def page():
+        # Generic shell only. Preparation, sync and every data API stay authenticated.
         return send_from_directory(app.static_folder+'/offline','index.html')
 
     @bp.get('/sw.js')

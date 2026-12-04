@@ -4,12 +4,13 @@ let diagnosticPage;
 (async()=>{
  const out=process.env.OFFLINE_OUTPUT||'/tmp/offline-ui-results';await fs.mkdir(out,{recursive:true});
  const browser=await chromium.launch({headless:true}),context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:1000}});
- const page=await context.newPage(),errors=[];diagnosticPage=page;page.on('pageerror',error=>errors.push(error.message));
+ const errors=[];let page=await context.newPage();diagnosticPage=page;page.on('pageerror',error=>errors.push(error.message));
  const origin='http://127.0.0.1:5096',password='offline-fixture-password';
  const pending=async n=>page.waitForFunction(n=>document.querySelector('#pending-count').textContent===String(n),n);
  const draw=async(p,id)=>{const canvas=p.locator('#'+id);await canvas.scrollIntoViewIfNeeded();const b=await canvas.boundingBox();await p.mouse.move(b.x+20,b.y+60);await p.mouse.down();await p.mouse.move(b.x+170,b.y+85,{steps:12});await p.mouse.up();};
  const receive=async(p,tracking,ref='srv:1')=>{await p.locator('[data-tab="package"]').click();await p.locator('#package-client').selectOption(ref);for(const [name,value] of Object.entries({tracking,shelf:'A1',width:'10',height:'10',length:'10',weight:'1'}))await p.locator('#package-form [name="'+name+'"]').fill(value);assert.match(await p.locator('#category').textContent(),/Pequeno.*4,90/);await p.locator('#package-form [name="width"]').fill('100');assert.match(await p.locator('#category').textContent(),/Grande.*9,90/);await p.locator('#package-form [name="width"]').fill('10');assert.match(await p.locator('#category').textContent(),/Pequeno.*4,90/);await p.locator('#package-form button').click();};
  await page.goto(origin+'/__offline_fixture__');
+ await page.evaluate(async()=>{const old=await caches.open('adelinha-offline-shell-v8');await old.put('/static/offline/index.html',new Response('STALE OFFLINE SHELL'));await old.put('/static/offline/offline.js',new Response('throw new Error("stale offline script")'));});
  const vectors=await page.evaluate(async()=>{const r=await fetch('/__offline_vectors__');return (await r.json()).vectors;});
  for(const v of vectors)assert.equal(await page.evaluate(v=>OfflineFinance.pix({...v,enabled:true},v.amount),v),v.payload);
  await page.locator('#new-password').fill(password);await page.locator('#repeat-password').fill(password);await page.locator('#prepare-form button').click();
@@ -24,10 +25,23 @@ let diagnosticPage;
  await missing.waitForFunction(()=>!!document.querySelector('#offline-pix-status').textContent);
  assert.equal(await missing.locator('#pix-qr svg').count(),0);assert.ok(await missing.locator('#offline-pix-status').isVisible());
  await missingContext.close();
+ // Updating the public site's worker must not delete the offline app cache.
+ await page.evaluate(async()=>{
+  const registration=await navigator.serviceWorker.register('/static/sw.js');
+  const worker=registration.installing||registration.waiting||registration.active;
+  if(worker.state!=='activated')await new Promise((resolve,reject)=>worker.addEventListener('statechange',()=>{if(worker.state==='activated')resolve();if(worker.state==='redundant')reject(new Error('Public worker update failed'));}));
+ });
+ assert.ok(await page.evaluate(()=>caches.has('adelinha-offline-shell-v9')),'Public cache cleanup removed offline files');
  const encrypted=await page.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('adelinha-contingency-v1',1);r.onsuccess=()=>{const get=r.result.transaction('vault').objectStore('vault').get('current');get.onsuccess=()=>resolve(get.result);};}));
  assert.ok(encrypted.cipher&&!JSON.stringify(encrypted).includes('Cliente Teste'));
  await page.goto(origin+'/offline/?fixture_unavailable=1');await page.locator('#unlock-password').waitFor();
- await context.setOffline(true);await page.goto(origin+'/offline/');
+ await context.clearCookies();
+ await page.goto(origin+'/offline/');assert.equal(page.url(),origin+'/offline/');await page.locator('#unlock-password').waitFor();
+ // Close the page with no online session and reopen the prepared app without network.
+ await page.close();await context.setOffline(true);page=await context.newPage();diagnosticPage=page;
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(origin+'/offline/');assert.equal(page.url(),origin+'/offline/');
+
  await page.locator('#unlock-password').fill('wrong-password');await page.locator('#unlock-form button').click();await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('Senha local incorreta'));
  await page.locator('#unlock-password').fill(password);await page.locator('#unlock-form button').click();await page.waitForFunction(()=>!document.querySelector('#workspace').hidden);
  await page.locator('[data-tab="client"]').click();
