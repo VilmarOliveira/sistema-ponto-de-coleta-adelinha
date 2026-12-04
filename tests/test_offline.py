@@ -61,7 +61,11 @@ def query(app,sql,params=()):
 def test_offline_requires_individual_staff_and_current_permissions(setup):
     app,client=setup
     with client.session_transaction() as s:s.clear()
-    assert client.get('/offline/').status_code==302
+    shell=client.get('/offline/')
+    assert shell.status_code==200 and 'Location' not in shell.headers
+    assert b'Cliente Teste' not in shell.data
+    for path in ('/offline/api/session','/offline/api/prepare','/offline/api/inbox'):
+        assert client.get(path).status_code==302
     with client.session_transaction() as s:s.update(staff='legacy',staff_legacy=True)
     assert client.get('/offline/api/prepare').status_code==403
     login(client)
@@ -312,3 +316,14 @@ def test_offline_installation_is_additive_and_preserves_client_sequence(tmp_path
     assert 'payment_note' in {r['name'] for r in connection.execute('PRAGMA table_info(pickups)').fetchall()}
     assert connection.execute('SELECT COUNT(*) n FROM offline_operations').fetchone()['n']==0
     connection.close()
+
+
+def test_public_shell_never_grants_anonymous_write_access(setup):
+    app,client=setup
+    with client.session_transaction() as state:
+        state.clear();state['csrf_token']='anonymous-offline-test'
+    for path in ('sync','import','reconcile','dismiss'):
+        response=client.post('/offline/api/'+path,data={'csrf_token':'anonymous-offline-test','payload':'{}'})
+        assert response.status_code==302
+        assert '/login' in response.headers['Location']
+    assert not query(app,'SELECT * FROM offline_operations')
