@@ -31,7 +31,7 @@ let diagnosticPage;
   const worker=registration.installing||registration.waiting||registration.active;
   if(worker.state!=='activated')await new Promise((resolve,reject)=>worker.addEventListener('statechange',()=>{if(worker.state==='activated')resolve();if(worker.state==='redundant')reject(new Error('Public worker update failed'));}));
  });
- assert.ok(await page.evaluate(()=>caches.has('adelinha-offline-shell-v9')),'Public cache cleanup removed offline files');
+ assert.ok(await page.evaluate(()=>caches.has('adelinha-offline-shell-v10')),'Public cache cleanup removed offline files');
  const encrypted=await page.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('adelinha-contingency-v1',1);r.onsuccess=()=>{const get=r.result.transaction('vault').objectStore('vault').get('current');get.onsuccess=()=>resolve(get.result);};}));
  assert.ok(encrypted.cipher&&!JSON.stringify(encrypted).includes('Cliente Teste'));
  await page.goto(origin+'/offline/?fixture_unavailable=1');await page.locator('#unlock-password').waitFor();
