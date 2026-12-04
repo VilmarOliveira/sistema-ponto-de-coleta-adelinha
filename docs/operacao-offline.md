@@ -15,7 +15,7 @@ queda; a primeira abertura exige conexão. A preparação vale sete dias.
   Não há login Google neste módulo, nem senha de cliente salva no PC.
 - Clientes preparados incluem identificação, contato, endereço e dados do plano,
   protegidos no armazenamento local; senhas e tokens não são baixados.
-- Recebimento com cliente, rastreio único, prateleira, medidas, peso e classificação.
+- Recebimento com cliente, rastreio único, medidas, peso e classificação.
   Limites iguais ao online: 80 cm/10 kg para Pequeno, 150 cm/20 kg para Grande.
   A previsão do plano desconta localmente os créditos dos recebimentos pendentes.
 - Aviso de chegada explícito, iniciando o prazo na data original e preservando
