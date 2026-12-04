@@ -107,3 +107,19 @@ reiniciando apenas esse serviço. Isso não cria homologação bancária.
 As colunas de observação/proveniência e índices são criados na inicialização.
 Não precisa de instância Oracle ou banco adicionais. A produção só receberá a
 alteração após validação em testes e autorização para promover/instalar.
+
+
+## Abrir direto sem internet
+
+Favoritar o endereço exato com a barra final: /offline/. A tela genérica abre
+sem redirecionar para /login, mesmo quando a sessão online venceu. No aparelho
+preparado, o service worker serve a tela e os arquivos locais sem depender da
+rede. É preciso abrir conectado e Preparar aparelho antes da primeira queda.
+Depois, usar o mesmo navegador e endereço e informar somente a senha local.
+Não apagar dados do site, usar janela anônima ou favoritar /login?next=/offline/.
+
+A liberação da tela não libera dados do servidor: preparar, atualizar dados,
+sincronizar e consultar registros enviados continuam exigindo conta individual
+online com permissões. A senha local e o cofre cifrado continuam obrigatórios.
+Após instalar esta correção, abrir conectado, atualizar a página, desbloquear e
+Atualizar dados para atualizar também os arquivos do aparelho.

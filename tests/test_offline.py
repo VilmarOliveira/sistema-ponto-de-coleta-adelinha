@@ -61,7 +61,11 @@ def query(app,sql,params=()):
 def test_offline_requires_individual_staff_and_current_permissions(setup):
     app,client=setup
     with client.session_transaction() as s:s.clear()
-    assert client.get('/offline/').status_code==302
+    shell=client.get('/offline/')
+    assert shell.status_code==200 and 'Location' not in shell.headers
+    assert b'Cliente Teste' not in shell.data
+    for path in ('/offline/api/session','/offline/api/prepare','/offline/api/inbox'):
+        assert client.get(path).status_code==302
     with client.session_transaction() as s:s.update(staff='legacy',staff_legacy=True)
     assert client.get('/offline/api/prepare').status_code==403
     login(client)
@@ -256,3 +260,70 @@ def test_changed_package_price_requires_review(setup):
     db=DatabaseConnection(app.config['DATABASE']);db.execute('UPDATE packages SET base_price=9.9 WHERE id=1');db.commit();db.close()
     response=sync(client,snapshot,[entry])
     assert response.json['results'][0]['state']=='conflict'
+
+
+def test_production_and_test_offline_never_accept_each_others_records(tmp_path):
+    """Same secret/operator IDs still cannot bridge different environments/databases."""
+    sites={}
+    for environment in ('production','test'):
+        instance=create_app({'TESTING':True,'SECRET_KEY':'shared-only-for-isolation-test',
+            'SITE_ENVIRONMENT':environment,'DATABASE':str(tmp_path/(environment+'.db'))})
+        caller=instance.test_client();register(caller)
+        connection=DatabaseConnection(instance.config['DATABASE'])
+        connection.execute("INSERT INTO staff_users(id,public_id,name,email,password_hash,role,created_at) VALUES(1,'ADMPCA-1','Operador Teste','fixture@example.test','unused','administrador',?)",(datetime.now(timezone.utc).isoformat(),))
+        connection.execute("UPDATE settings SET pix_key=?,pix_key_type='CNPJ',pix_receiver_name=? WHERE id=1",
+            ('00000000000000' if environment=='production' else '11111111111111','Fixture '+environment))
+        connection.commit();connection.close();login(caller)
+        sites[environment]=(instance,caller,prepare(caller))
+    production,live,live_snapshot=sites['production']
+    testing,stage,stage_snapshot=sites['test']
+    assert live_snapshot['environment']=='production' and stage_snapshot['environment']=='test'
+    assert live_snapshot['scope']!=stage_snapshot['scope']
+    assert live_snapshot['pix']['enabled'] is True
+    assert live_snapshot['pix']['key']=='00000000000000'
+    assert stage_snapshot['pix']['enabled'] is False
+    entry=event();device=str(uuid.uuid4())
+    assert sync(live,stage_snapshot,[entry],device).status_code==409
+    assert sync(stage,live_snapshot,[entry],device).status_code==409
+    assert not query(production,'SELECT * FROM offline_operations')
+    assert not query(testing,'SELECT * FROM offline_operations')
+    assert sync(live,live_snapshot,[entry],device).status_code==200
+    assert sync(stage,stage_snapshot,[entry],device).status_code==200
+    # Matching UUIDs across two environments cannot read or alter the other DB.
+    assert len(query(production,'SELECT * FROM offline_operations'))==1
+    assert len(query(testing,'SELECT * FROM offline_operations'))==1
+    testing.config['STAGING_OFFLINE_PIX_ENABLED']='1'
+    assert prepare(stage)['pix']['key']=='11111111111111'
+
+
+def test_offline_installation_is_additive_and_preserves_client_sequence(tmp_path,monkeypatch):
+    import offline
+    from app import init_db
+    path=str(tmp_path/'existing-production.db')
+    with monkeypatch.context() as previous_version:
+        previous_version.setattr(offline,'init_schema',lambda connection:None)
+        previous=create_app({'TESTING':True,'SECRET_KEY':'upgrade-fixture','DATABASE':path})
+        register(previous.test_client())
+    connection=DatabaseConnection(path)
+    assert 'payment_note' not in {r['name'] for r in connection.execute('PRAGMA table_info(pickups)').fetchall()}
+    profile=dict(connection.execute('SELECT id,public_id,name,cpf,password_hash FROM clients').fetchone())
+    sequence=connection.execute("SELECT last_value FROM id_sequences WHERE prefix='CLIPCA'").fetchone()['last_value']
+    connection.close()
+    init_db(path)
+    connection=DatabaseConnection(path)
+    assert dict(connection.execute('SELECT id,public_id,name,cpf,password_hash FROM clients').fetchone())==profile
+    assert connection.execute("SELECT last_value FROM id_sequences WHERE prefix='CLIPCA'").fetchone()['last_value']==sequence
+    assert 'payment_note' in {r['name'] for r in connection.execute('PRAGMA table_info(pickups)').fetchall()}
+    assert connection.execute('SELECT COUNT(*) n FROM offline_operations').fetchone()['n']==0
+    connection.close()
+
+
+def test_public_shell_never_grants_anonymous_write_access(setup):
+    app,client=setup
+    with client.session_transaction() as state:
+        state.clear();state['csrf_token']='anonymous-offline-test'
+    for path in ('sync','import','reconcile','dismiss'):
+        response=client.post('/offline/api/'+path,data={'csrf_token':'anonymous-offline-test','payload':'{}'})
+        assert response.status_code==302
+        assert '/login' in response.headers['Location']
+    assert not query(app,'SELECT * FROM offline_operations')
