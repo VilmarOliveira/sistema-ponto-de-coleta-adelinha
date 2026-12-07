@@ -803,7 +803,7 @@ def install(
         )
         reminders = (
             db()
-            .execute("SELECT * FROM plan_reminders ORDER BY claimed_at DESC LIMIT 50")
+            .execute("SELECT r.*,c.public_id AS client_code,c.name AS client_name FROM plan_reminders r JOIN plan_cycles p ON p.id=r.cycle_id JOIN clients c ON c.id=p.client_id ORDER BY r.claimed_at DESC LIMIT 50")
             .fetchall()
         )
         try:

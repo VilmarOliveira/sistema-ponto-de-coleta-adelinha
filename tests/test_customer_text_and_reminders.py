@@ -54,6 +54,8 @@ def test_manual_notice_is_authorized_logged_and_throttled(site,monkeypatch):
     login(client)
     response=client.post(path,data={'csrf_token':token(client)})
     assert response.status_code==302 and len(calls)==1
+    page=client.get(response.location)
+    assert page.status_code==200 and 'Envio manual' in page.text and 'Enviado' in page.text
     client.post(path,data={'csrf_token':token(client)})
     assert len(calls)==1
     assert db.execute("SELECT COUNT(*) n FROM plan_reminders WHERE day LIKE 'manual:%'").fetchone()['n']==1
