@@ -867,6 +867,24 @@ def install(
         flash(message, 'success' if ok else 'error')
         return redirect(url_for('plans.admin_hub'))
 
+    @bp.post("/painel/plano/ciclos/<cycle_id>/aviso-whatsapp")
+    @admin_required
+    def renewal_whatsapp(cycle_id):
+        admin()
+        from plan_jobs import whatsapp_renewal_notice
+        try:
+            link = whatsapp_renewal_notice(db(), app.config, now(), cycle_id)
+        except ValueError as error:
+            flash(str(error), 'error')
+            return redirect(url_for('plans.admin_hub'))
+        stamp=service.iso(now())
+        db().execute("INSERT INTO plan_reminders(cycle_id,day,state,claimed_at) VALUES(?,?,'whatsapp_opened',?)",
+            (cycle_id,'whatsapp:'+str(uuid.uuid4()),stamp))
+        db().execute("INSERT INTO audit_logs(actor,action,entity_type,entity_id,details,created_at) VALUES(?,?,?,?,?,?)",
+            (actor()['key'],'abrir_aviso_renovacao_whatsapp','plano',None,json.dumps({'cycle_id':cycle_id}),stamp))
+        db().commit()
+        return redirect(link)
+
     def actor():
         staff = current_staff()
         return {

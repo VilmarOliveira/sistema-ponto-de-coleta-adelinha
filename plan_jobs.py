@@ -163,3 +163,23 @@ def reminders(db, config, value, send_email):
             ok,_=send_renewal_notice(db,config,value,send_email,row['id'],hours=hours)
             total+=int(ok)
     return total
+
+
+def whatsapp_renewal_notice(db,config,value,cycle_id):
+    import re
+    from urllib.parse import urlencode
+    import plan_pricing
+    from core import TZ
+    row=db.execute("SELECT p.*,c.name,c.phone,c.active FROM plan_cycles p JOIN clients c ON c.id=p.client_id WHERE p.id=?",(cycle_id,)).fetchone()
+    if not row or not row['active'] or row['suspended'] or renewed(db,row) or service.parse(row['starts_at'])>value:
+        raise ValueError('Confira a situação do cliente e se o plano já foi renovado.')
+    number=re.sub(r'\D','',row['phone'] or '')
+    if len(number) in (10,11):number='55'+number
+    if len(number) not in (12,13) or not number.startswith('55'):
+        raise ValueError('Confira o WhatsApp cadastrado para este cliente.')
+    origin=(config.get('SITE_PUBLIC_ORIGIN') or Settings.from_config(config).origin).rstrip('/')
+    if not origin:raise ValueError('Endereço público do site não configurado.')
+    end=service.parse(row['ends_at']).astimezone(TZ).strftime('%d/%m/%Y às %H:%M')
+    price=plan_pricing.money(plan_pricing.current(db))
+    text=f"Olá, {row['name']}! Seu Plano ME GUARDE Mais tem vencimento em {end}.\n\nRenovação: R$ {price} por ciclo mensal, com 10 créditos.\nRenovar meu plano: {origin}/plano/assinar\n\nEntre na sua conta para conferir o plano e gerar o Pix Fast. Os dias restantes serão preservados.\nSem débito automático. Excedentes e atraso são cobrados separadamente.\n\nPONTO DE COLETA ADELINHA"
+    return 'https://wa.me/'+number+'?'+urlencode({'text':text})

@@ -10,6 +10,9 @@ import app as application
 from app import create_app
 from database import DatabaseConnection
 from test_app import register
+import notifications
+RECOVERY_CODES=[]
+notifications.send_code=lambda channel,email,code:(RECOVERY_CODES.append(code) or (True,'synthetic browser email'))
 application.send_code=lambda *a,**k:(False,'offline browser fixture')
 TEMP=tempfile.TemporaryDirectory()
 app=create_app({'TESTING':True,'SECRET_KEY':'offline-browser-fixture','DATABASE':str(Path(TEMP.name)/'offline.db')})
@@ -27,6 +30,10 @@ def offline_vectors():
     from core import pix_payload
     return dict(vectors=[dict(key='00000000000000',receiver_name=name,amount=value,payload=pix_payload('00000000000000',name,value))
         for name,value in [('RECEBEDOR TESTE',4.9),('JOÃO DA SILVA',14.8),('TESTE',0.01),('TESTE',1000)]])
+
+@app.get('/__offline_recovery_code__')
+def recovery_code():
+    return dict(code=RECOVERY_CODES[-1] if RECOVERY_CODES else '')
 
 @app.get('/__offline_counts__')
 def offline_counts():
