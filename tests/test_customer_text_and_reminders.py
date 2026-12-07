@@ -3,7 +3,7 @@ import pytest
 from text_normalization import normalize, customer_data
 from plan_jobs import reminders, send_renewal_notice
 from test_plan import site, create_cycle, START
-from test_app import token, login
+from test_app import token, login, signature
 
 
 def test_customer_text_preserves_acronyms_codes_and_accents():
@@ -77,3 +77,17 @@ def test_legacy_scheduler_claim_is_not_resent_after_update(site):
     db.execute("INSERT INTO plan_reminders(cycle_id,day,state,claimed_at,sent_at) VALUES(?,?,'sent',?,?)",(cycle['id'],stamp.date().isoformat(),iso(stamp),iso(stamp)))
     db.commit()
     assert reminders(db,app.config,stamp+timedelta(minutes=15),lambda *a,**kw:pytest.fail('Legacy delivery already claimed'))==0
+
+
+def test_quote_normalizes_reason_before_financial_snapshot_is_created(site):
+    app,client,db,fake=site
+    login(client)
+    client.post('/pacotes',data=dict(client_id='1',tracking='CASEQUOTE',width='10',height='10',length='10',weight='1',csrf_token=token(client)))
+    client.post('/pacotes/1/avisar',data={'csrf_token':token(client)})
+    response=client.post('/painel/retirada/resumo',data={'package_ids':'1','surcharge_amount':'1','surcharge_reason':'SERVIÇO ADICIONAL CONFERIDO','csrf_token':token(client)})
+    assert response.status_code==200
+    assert response.json['surcharge_amount']==1
+    client.post('/retiradas',data={'package_ids':'1','receiver_name':'joão da silva','receiver_document':'52998224725','document_type':'CPF','payment_method':'Dinheiro','payment_confirmed':'yes','pickup_signature':signature(),'surcharge_amount':'1','surcharge_reason':'SERVIÇO ADICIONAL CONFERIDO','csrf_token':token(client)})
+    row=db.execute('SELECT surcharge_reason,receiver_name FROM pickups').fetchone()
+    assert row['surcharge_reason']=='Serviço adicional conferido'
+    assert row['receiver_name']=='JOÃO DA SILVA'
