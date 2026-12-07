@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),jsQR=require('jsqr');
 let diagnosticPage;
 (async()=>{
  const out=process.env.OFFLINE_OUTPUT||'/tmp/offline-ui-results';await fs.mkdir(out,{recursive:true});
- const browser=await chromium.launch({headless:true}),context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:1000}});
+ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})}),context=await browser.newContext({acceptDownloads:true,viewport:{width:1280,height:1000}});
  const errors=[];let page=await context.newPage();diagnosticPage=page;page.on('pageerror',error=>errors.push(error.message));
  const origin='http://127.0.0.1:5096',password='offline-fixture-password';
  const pending=async n=>page.waitForFunction(n=>document.querySelector('#pending-count').textContent===String(n),n);
@@ -33,7 +33,7 @@ let diagnosticPage;
   const worker=registration.installing||registration.waiting||registration.active;
   if(worker.state!=='activated')await new Promise((resolve,reject)=>worker.addEventListener('statechange',()=>{if(worker.state==='activated')resolve();if(worker.state==='redundant')reject(new Error('Public worker update failed'));}));
  });
- assert.ok(await page.evaluate(()=>caches.has('adelinha-offline-shell-v11')),'Public cache cleanup removed offline files');
+ assert.ok(await page.evaluate(()=>caches.has('adelinha-offline-shell-v12')),'Public cache cleanup removed offline files');
  const encrypted=await page.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('adelinha-contingency-v1',1);r.onsuccess=()=>{const get=r.result.transaction('vault').objectStore('vault').get('current');get.onsuccess=()=>resolve(get.result);};}));
  assert.ok(encrypted.cipher&&!JSON.stringify(encrypted).includes('Cliente Teste'));
  await page.goto(origin+'/offline/?fixture_unavailable=1');await page.locator('#unlock-password').waitFor();

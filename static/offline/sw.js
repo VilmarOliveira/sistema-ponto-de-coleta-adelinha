@@ -1,6 +1,6 @@
-const CACHE='adelinha-offline-shell-v11';
-// Keep the previous generic cache while already-open v10 pages finish updating.
-const PREVIOUS='adelinha-offline-shell-v10';
+const CACHE='adelinha-offline-shell-v12';
+// Keep the previous generic cache while already-open v11 pages finish updating.
+const PREVIOUS='adelinha-offline-shell-v11';
 const SHELL='/static/offline/index.html';
 const ASSETS=[SHELL,'/static/text_normalization.js','/static/offline/offline.css','/static/offline/offline.js','/static/offline/finance.js','/static/offline/qrcode.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));

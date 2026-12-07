@@ -136,7 +136,7 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: python -m pip install -r requirements.txt
-      - run: python -m pytest -q tests/test_offline.py tests/test_offline_import.py
+      - run: python -m pytest -q tests/test_offline.py tests/test_offline_import.py tests/test_offline_recovery.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -160,6 +160,7 @@ jobs:
           done
           if ! kill -0 "$fixture_pid" 2>/dev/null; then cat /tmp/offline-fixture.log; exit 1; fi
           node tests/browser/offline_ui.cjs
+          node tests/browser/offline_security_ui.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
