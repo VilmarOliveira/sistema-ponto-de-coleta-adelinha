@@ -8,6 +8,7 @@ import re
 import uuid
 import os
 import offline_import
+import offline_recovery
 from core import pix_payload, classify_package
 import plan_service
 import pickup_payments
@@ -20,6 +21,7 @@ from database import DatabaseIntegrityError
 
 
 def init_schema(db):
+    offline_recovery.init_schema(db)
     db.execute("""CREATE TABLE IF NOT EXISTS offline_operations (
         id TEXT PRIMARY KEY, scope TEXT NOT NULL, operator_id BIGINT NOT NULL REFERENCES staff_users(id),
         device TEXT NOT NULL, kind TEXT NOT NULL, occurred_at TEXT NOT NULL,
@@ -235,6 +237,8 @@ def install(app, db, login_required, current_staff, now, current_contract):
         return {'scope':scope,'operator':staff['public_id'] or str(staff['id']),
                 'name':staff['name'],'environment':app.config.get('SITE_ENVIRONMENT','production'),
                 'csrf_token':session['csrf_token']}
+
+    offline_recovery.install(bp,app,db,authorized,identity,now)
 
     @bp.after_request
     def private(response):
