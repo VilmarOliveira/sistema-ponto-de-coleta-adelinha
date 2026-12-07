@@ -1,3 +1,4 @@
+from text_normalization import customer_data
 """Contingency journal. Sync never fabricates consent, API payments or plan credits."""
 import hashlib
 import hmac
@@ -103,6 +104,7 @@ def validate_event(event, stamp):
                 raise ValueError('Confira o aceite e a assinatura do cadastro.')
         if clean['cpf'] and not re.fullmatch(r'[0-9]{11}', clean['cpf']):
             raise ValueError('Informe somente os 11 números do CPF.')
+        clean=customer_data(clean)
     elif kind == 'notify':
         clean={'package_ref':reference(data.get('package_ref')),'revision':text(data,'revision',64,False)}
         if clean['package_ref'].startswith('srv:') and not re.fullmatch(r'[a-f0-9]{64}',clean['revision']):
@@ -177,7 +179,7 @@ def validate_event(event, stamp):
             raise ValueError('Assinatura de retirada inválida.')
     else:
         raise ValueError('Tipo de registro local inválido.')
-    return {'id':eid,'kind':kind,'created_at':raw_date,'data':clean}
+    return {'id':eid,'kind':kind,'created_at':raw_date,'data':customer_data(clean)}
 
 
 def event_references(event):

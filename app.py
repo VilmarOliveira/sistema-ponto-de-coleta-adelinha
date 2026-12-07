@@ -1,3 +1,5 @@
+from text_normalization import normalize
+from werkzeug.datastructures import ImmutableMultiDict
 import offline
 from recovery_wait import recovery_wait_message
 import plan_service
@@ -301,6 +303,15 @@ def create_app(test_config=None):
                 return redirect(url_for("client_login"))
             return view(*args, **kwargs)
         return wrapped
+
+    @app.before_request
+    def canonical_customer_input():
+        if request.method == "POST" and request.endpoint in {
+            "register", "registration_code", "edit_client", "client_edit", "pickup", "pickup_summary",
+            "regularization.profile", "regularization.pending", "regularization.contract_pending",
+            "pickup_payments.create", "pickup_payments.staff_advance", "pickup_payments.client_create"
+        }:
+            request.form = ImmutableMultiDict((key, normalize(key, value)) for key, value in request.form.items(multi=True))
 
     @app.before_request
     def csrf_protection():
