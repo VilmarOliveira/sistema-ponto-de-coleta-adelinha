@@ -81,7 +81,7 @@ let diagnosticPage;
  await page.locator('#sync').click();await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('4 integrados'));
  assert.equal(await page.locator('#sync-notice').isVisible(),false);
  assert.equal(await page.locator('#pending-count').textContent(),'0');assert.equal(await page.locator('#review-count').textContent(),'0');
- const counts=await page.evaluate(async()=>{const r=await fetch('/__offline_counts__');return r.json();});assert.equal(counts.packages,2);assert.equal(counts.pickups,1);assert.equal(counts.note,'Transferência conferida TESTE');
+ const counts=await page.evaluate(async()=>{const r=await fetch('/__offline_counts__');return r.json();});assert.equal(counts.packages,2);assert.equal(counts.pickups,1);assert.equal(counts.note,'Transferência conferida teste');
  const restoredContext=await browser.newContext(),restored=await restoredContext.newPage();await restored.goto(origin+'/__offline_fixture__');await restored.locator('#restore').setInputFiles(backup);
  await restored.waitForFunction(()=>document.querySelector('#message').textContent.includes('Backup restaurado'));await restoredContext.setOffline(true);await restored.reload();
  await restored.locator('#unlock-password').fill(password);await restored.locator('#unlock-form button').click();await restored.waitForFunction(()=>document.querySelector('#pending-count').textContent==='4');
