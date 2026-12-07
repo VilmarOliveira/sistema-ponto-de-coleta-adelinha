@@ -4,6 +4,7 @@ from text_normalization import normalize, customer_data
 from plan_jobs import reminders, send_renewal_notice
 from test_plan import site, create_cycle, START
 from test_app import token, login, signature
+from test_customer_payments import payments
 
 
 def test_customer_text_preserves_acronyms_codes_and_accents():
@@ -91,3 +92,22 @@ def test_quote_normalizes_reason_before_financial_snapshot_is_created(site):
     row=db.execute('SELECT surcharge_reason,receiver_name FROM pickups').fetchone()
     assert row['surcharge_reason']=='Serviço adicional conferido'
     assert row['receiver_name']=='JOÃO DA SILVA'
+
+
+def test_paid_legacy_quote_keeps_original_reason_and_amount(payments):
+    import json
+    import pickup_payments
+    from test_customer_payments import package, staff, create_pickup, signed
+    app,client,db,fake=payments
+    pid=package(db)
+    staff(client)
+    order=create_pickup(client,[pid],surcharge_amount='1',surcharge_reason='SERVIÇO EXTRA').json
+    fake.records['1']['status']='paid'
+    assert signed(client,'/webhooks/fastflow/retiradas/'+order['id'],'1').status_code==200
+    row=db.execute('SELECT snapshot FROM pickup_payment_orders WHERE id=?',(order['id'],)).fetchone()
+    old=json.loads(row['snapshot']);old['surcharge_reason']='SERVIÇO EXTRA'
+    db.execute('UPDATE pickup_payment_orders SET snapshot=? WHERE id=?',(json.dumps(old),order['id']));db.commit()
+    _,snapshot=pickup_payments.final_quote(db,order['id'],[pid],{'surcharge_amount':'1','surcharge_reason':'Serviço extra'})
+    assert snapshot['surcharge_reason']=='SERVIÇO EXTRA' and snapshot['final_total']==5.9
+    with pytest.raises(ValueError):
+        pickup_payments.final_quote(db,order['id'],[pid],{'surcharge_amount':'2','surcharge_reason':'Serviço extra'})
