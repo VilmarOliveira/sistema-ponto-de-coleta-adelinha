@@ -1,3 +1,4 @@
+from text_normalization import normalize
 """Pickup-specific Fast charges. Payment never confirms physical delivery."""
 
 import hashlib, json, uuid, re
@@ -794,7 +795,7 @@ def final_quote(db, oid, ids, form):
     )
     if (
         float(extra) != snap["surcharge_amount"]
-        or reason != snap["surcharge_reason"]
+        or normalize("surcharge_reason", reason) != normalize("surcharge_reason", snap["surcharge_reason"])
         or kind != snap["discount_type"]
         or (float(entered) if entered is not None else None) != snap["discount_input"]
     ):
