@@ -1,0 +1,12 @@
+[Unit]
+Description=Lembretes de renovacao - ambiente de testes
+After=network-online.target ponto-coleta-teste.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/sistema-ponto-de-coleta-adelinha-teste
+EnvironmentFile=/etc/ponto-coleta/site-teste.env
+ExecStart=/home/ubuntu/sistema-ponto-de-coleta-adelinha-teste/.venv/bin/python scripts/plan_tasks.py reminders
+UMask=0077
+NoNewPrivileges=true

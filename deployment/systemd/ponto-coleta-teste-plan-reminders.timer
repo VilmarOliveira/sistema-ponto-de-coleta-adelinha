@@ -1,0 +1,8 @@
+[Unit]
+Description=Lembretes de renovacao de testes a cada 15 minutos
+[Timer]
+OnCalendar=*-*-* *:0/15:00 America/Sao_Paulo
+Persistent=true
+Unit=ponto-coleta-teste-plan-reminders.service
+[Install]
+WantedBy=timers.target
