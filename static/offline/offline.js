@@ -27,7 +27,7 @@
  const bytesTo64=bytes=>{let s='';for(const n of bytes)s+=String.fromCharCode(n);return btoa(s);};
  const from64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
  const clone=value=>JSON.parse(JSON.stringify(value));
- const say=(message,error=false)=>{$('message').textContent=message;$('message').classList.toggle('error',error);};
+ const say=(message,error=false)=>{$('message').textContent=message;$('message').classList.toggle('error',error);if(error){const alert=document.querySelector('dialog[open] [data-dialog-message]');if(alert){alert.textContent=message;alert.classList.add('error');}}};
  const statusLabels={local:'Aguardando envio',review:'Enviado • conferir online',conflict:'Conflito • revisar online',linked:'Enviado',dismissed:'Conferido • não aplicado'};
  function connection() {
   $('connection').textContent=navigator.onLine?'Online • Sincronize após o atendimento':'Offline • Salvo neste aparelho';
@@ -47,25 +47,13 @@
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
  }
  function validEnvelope(value) {
-  return value&&value.version===1&&value.origin===location.origin&&typeof value.scope==='string'&&/^[a-f0-9]{64}$/.test(value.scope)
+  return value&&[1,2].includes(value.version)&&value.origin===location.origin&&typeof value.scope==='string'&&/^[a-f0-9]{64}$/.test(value.scope)
    &&typeof value.salt==='string'&&typeof value.iv==='string'&&typeof value.cipher==='string'&&typeof value.revision==='string'
+   &&(value.version===1||(typeof value.password_iv==='string'&&typeof value.password_wrap==='string'&&from64(value.password_iv).length===12&&from64(value.password_wrap).length===48))
    &&from64(value.salt).length===16&&from64(value.iv).length===12&&value.cipher.length<28000000;
  }
  async function save(next,initial=false) {
-  const iv=crypto.getRandomValues(new Uint8Array(12));
-  const encoded=encoder.encode(JSON.stringify(next));
-  if(encoded.byteLength>12*1024*1024)throw new Error('A base local atingiu o limite. Faça backup, sincronize e confira os registros antes de continuar.');
-  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(envelope.scope)},key,encoded);
-  const row={...envelope,iv:bytesTo64(iv),cipher:bytesTo64(new Uint8Array(cipher)),revision:crypto.randomUUID()};
-  const previous=envelope.revision;
-  await transaction('readwrite',(s,set,abort)=>{
-   const r=s.get('current');
-   r.onsuccess=()=>{
-    if((initial&&r.result)||(!initial&&r.result?.revision!==previous)){abort();return;}
-    s.put(row,'current');set(true);
-   };
-  });
-  envelope=row;state=next;
+  await persistVault(next,envelope,key,envelope.revision,initial);
  }
  async function mutate(change) {
   const next=clone(state);change(next);await save(next);render();
@@ -83,6 +71,8 @@
   $('workspace').hidden=true;$('gate').hidden=false;$('lock').hidden=true;
   $('identity').textContent='';$('prepared').textContent='';
   $('unlock-form').hidden=!envelope;$('prepare-form').hidden=!!envelope;$('restore-label').hidden=!!envelope;
+  $('forgot-password').hidden=!envelope;
+  for(const id of ['security-dialog','recovery-dialog']){$(id).close();$(id).querySelector('form').reset();}
   $('unlock-password').value='';$('new-password').value='';$('repeat-password').value='';
  }
  async function task(fn){
@@ -164,6 +154,7 @@
  function render(){
   if(!state)return;
   $('gate').hidden=true;$('workspace').hidden=false;$('lock').hidden=false;
+  $('recovery-enabled').textContent=envelope.recovery?.id?'Recuperação por e-mail habilitada neste aparelho.':'Recuperação por e-mail ainda não habilitada. Ative enquanto lembrar a senha.';
   $('identity').textContent=(state.snapshot.environment==='test'?'AMBIENTE DE TESTES':'PRODUÇÃO')+' • '+state.snapshot.operator;
   $('prepared').textContent='Preparado em '+new Date(state.snapshot.prepared_at).toLocaleString('pt-BR')+' • Validade: 7 dias • '+state.snapshot.name;
   const data=projected();
@@ -306,22 +297,122 @@
   if(password.length<8||password!==$('repeat-password').value)throw new Error('As senhas locais devem ser iguais e ter pelo menos 8 caracteres.');
   const snapshot=await api('prepare');identity={...snapshot};
   await prepareWorker();if(navigator.storage?.persist)await navigator.storage.persist();
-  const salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(password,salt);
+  const raw=crypto.getRandomValues(new Uint8Array(32));key=await imported(raw);
+  const template=await wrappedEnvelope(password,snapshot.scope,raw);
   delete snapshot.csrf_token;
-  envelope={version:1,origin:location.origin,scope:snapshot.scope,salt:bytesTo64(salt),revision:null};
+  envelope={...template,revision:null};
   await save({scope:snapshot.scope,device:crypto.randomUUID(),snapshot,operations:[]},true);
   $('new-password').value='';$('repeat-password').value='';render();tab('overview');
   say('Aparelho preparado. Agora é possível abrir esta página sem internet. Guarde sua senha e faça backup dos registros.');
  });});
  $('unlock-form').addEventListener('submit',event=>{event.preventDefault();task(async()=>{
   const row=await readVault();if(!validEnvelope(row))throw new Error('Backup local inválido ou de outro endereço.');
-  const trial=await derive($('unlock-password').value,from64(row.salt));
-  let decoded;
-  try{decoded=JSON.parse(decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:from64(row.iv),additionalData:encoder.encode(row.scope)},trial,from64(row.cipher))));}
-  catch(_){throw new Error('Senha local incorreta ou arquivo danificado. Os dados não foram alterados.');}
-  if(decoded.scope!==row.scope||!Array.isArray(decoded.operations)||!Array.isArray(decoded.snapshot?.clients)||!Array.isArray(decoded.snapshot?.packages))throw new Error('Dados locais incompatíveis.');
-  key=trial;envelope=row;state=decoded;$('unlock-password').value='';render();tab('overview');say('Dados locais desbloqueados.');
+  const opened=await openVault(row,$('unlock-password').value);
+  key=opened.key;envelope=row;state=opened.decoded;$('unlock-password').value='';render();tab('overview');say('Dados locais desbloqueados.');
  });});
+ // A v2 vault uses a random data key, wrapped by the local password. Recovery
+ // escrows that key, never the password or the customer's local records.
+ async function imported(raw){return crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);}
+ const passwordAAD=scope=>encoder.encode(scope+'|password-v2|'+location.origin);
+ async function wrappedEnvelope(password,scope,raw,previous={}){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const passwordKey=await derive(password,salt);
+  const wrapped=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:passwordAAD(scope)},passwordKey,raw);
+  return {...previous,version:2,origin:location.origin,scope,salt:bytesTo64(salt),password_iv:bytesTo64(iv),password_wrap:bytesTo64(new Uint8Array(wrapped))};
+ }
+ async function openVault(row,password){
+  if(!validEnvelope(row))throw new Error('Cofre local inválido ou de outro endereço.');
+  try{
+   const passwordKey=await derive(password,from64(row.salt));
+   const raw=row.version===2?new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:from64(row.password_iv),additionalData:passwordAAD(row.scope)},passwordKey,from64(row.password_wrap))):null;
+   const dataKey=raw?await imported(raw):passwordKey;
+   const decoded=await decodedVault(row,dataKey);
+   return {raw,key:dataKey,decoded};
+  }catch(_){throw new Error('Senha local incorreta ou arquivo danificado. Os dados não foram alterados.');}
+ }
+ async function decodedVault(row,dataKey){
+  const decoded=JSON.parse(decoder.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:from64(row.iv),additionalData:encoder.encode(row.scope)},dataKey,from64(row.cipher))));
+  if(decoded.scope!==row.scope||!Array.isArray(decoded.operations)||!Array.isArray(decoded.snapshot?.clients)||!Array.isArray(decoded.snapshot?.packages))throw new Error('Dados locais incompatíveis.');
+  return decoded;
+ }
+ async function persistVault(next,template,dataKey,previous,initial=false){
+  const iv=crypto.getRandomValues(new Uint8Array(12)),encoded=encoder.encode(JSON.stringify(next));
+  if(encoded.byteLength>12*1024*1024)throw new Error('A base local atingiu o limite. Faça backup e sincronize antes de continuar.');
+  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(template.scope)},dataKey,encoded);
+  const row={...template,iv:bytesTo64(iv),cipher:bytesTo64(new Uint8Array(cipher)),revision:crypto.randomUUID()};
+  await transaction('readwrite',(s,set,abort)=>{const r=s.get('current');r.onsuccess=()=>{
+   if(initial?r.result:r.result?.revision!==previous){abort();return;}
+   s.put(row,'current');set(true);
+  };});
+  envelope=row;state=next;key=dataKey;
+ }
+ let securityMode='change';
+ function showSecurity(mode){
+  securityMode=mode;$('security-form').reset();$('security-status').textContent='';
+  $('security-title').textContent=mode==='change'?'Trocar senha local':'Habilitar recuperação por e-mail';
+  $('security-new').hidden=mode!=='change';
+  for(const id of ['security-password','security-repeat'])$(id).disabled=mode!=='change';
+  $('security-help').textContent=mode==='change'?'Os registros e pendências serão preservados.':'Exige internet e a conta do operador que preparou o aparelho. O código será enviado ao e-mail cadastrado dessa conta.';
+  $('security-dialog').showModal();
+ }
+ async function recoverySession(row){
+  if(!navigator.onLine)throw new Error('Conecte à internet e entre na conta do operador para usar a recuperação por e-mail.');
+  const result=await sessionIdentity();
+  if(result.scope!==row.scope)throw new Error('Entre com o mesmo operador e ambiente usados para preparar este cofre.');
+  return result;
+ }
+ $('change-password').addEventListener('click',()=>showSecurity('change'));
+ $('enable-recovery').addEventListener('click',()=>showSecurity('enroll'));
+ $('security-form').addEventListener('submit',event=>{event.preventDefault();task(async()=>{
+  const row=await readVault();
+  if(!state||row?.revision!==envelope?.revision)throw new Error('Dados alterados em outra aba. Bloqueie e abra novamente.');
+  const opened=await openVault(row,$('security-current').value);
+  if(securityMode==='change'){
+   const password=$('security-password').value;
+   if(password.length<8||password!==$('security-repeat').value)throw new Error('Confirme a nova senha com pelo menos 8 caracteres.');
+   const raw=opened.raw||crypto.getRandomValues(new Uint8Array(32));
+   const template=await wrappedEnvelope(password,row.scope,raw,row);
+   await persistVault(opened.decoded,template,await imported(raw),row.revision);
+   say('Senha local alterada. Registros e pendências preservados.');
+  }else{
+   const who=await recoverySession(row),raw=opened.raw||crypto.getRandomValues(new Uint8Array(32));
+   // Persist metadata only after the server safely stores the escrow.
+   const id=crypto.randomUUID();
+   const result=await api('recovery/enroll',formData({csrf_token:who.csrf_token,scope:row.scope,id,key:bytesTo64(raw)}));
+   const template=row.version===2?{...row}:await wrappedEnvelope($('security-current').value,row.scope,raw,row);
+   template.recovery={id:result.id};
+   await persistVault(opened.decoded,template,await imported(raw),row.revision);
+   say(result.message);
+  }
+  $('security-form').reset();$('security-dialog').close();render();
+ });});
+ $('forgot-password').addEventListener('click',()=>{
+  if(!envelope?.recovery?.id){say('A recuperação por e-mail ainda não foi habilitada neste cofre. Desbloqueie com a senha atual e use Habilitar recuperação por e-mail. Não remova os dados se houver registros pendentes.',true);return;}
+  $('recovery-form').reset();$('recovery-status').textContent='Entre na Área do Ponto com a conta do operador e solicite o código no e-mail cadastrado.';
+  $('recovery-dialog').showModal();
+ });
+ $('recovery-send').addEventListener('click',()=>task(async()=>{
+  const row=await readVault();if(!validEnvelope(row)||!row.recovery?.id)throw new Error('Recuperação não habilitada neste aparelho.');
+  const who=await recoverySession(row);
+  const result=await api('recovery/code',formData({csrf_token:who.csrf_token,scope:row.scope,id:row.recovery.id}));
+  $('recovery-status').textContent=result.message;
+ }));
+ $('recovery-form').addEventListener('submit',event=>{event.preventDefault();task(async()=>{
+  const password=$('recovery-password').value;
+  if(password.length<8||password!==$('recovery-repeat').value)throw new Error('Confirme a nova senha com pelo menos 8 caracteres.');
+  const row=await readVault();if(!validEnvelope(row)||row.version!==2||!row.recovery?.id)throw new Error('Recuperação não habilitada neste cofre.');
+  const who=await recoverySession(row);
+  const result=await api('recovery/verify',formData({csrf_token:who.csrf_token,scope:row.scope,id:row.recovery.id,code:$('recovery-code').value}));
+  const raw=from64(result.key),dataKey=await imported(raw),decoded=await decodedVault(row,dataKey);
+  const template=await wrappedEnvelope(password,row.scope,raw,row);
+  await persistVault(decoded,template,dataKey,row.revision);
+  $('recovery-form').reset();$('recovery-dialog').close();render();tab('overview');
+  say('Senha local redefinida. Registros e pendências preservados.');
+ });});
+ for(const id of ['security-dialog','recovery-dialog']){
+  $(id).querySelector('[data-cancel]').addEventListener('click',()=>{if(!busy){$(id).querySelector('form').reset();$(id).close();}});
+  $(id).addEventListener('cancel',event=>{if(busy)event.preventDefault();else $(id).querySelector('form').reset();});
+ }
  $('client-form').addEventListener('submit',event=>{event.preventDefault();task(async()=>{
   const data=Object.fromEntries(new FormData(event.target));
   if(!state.snapshot.contract)throw new Error('Atualize os dados para preparar o contrato vigente.');

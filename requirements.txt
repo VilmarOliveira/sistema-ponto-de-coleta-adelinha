@@ -8,3 +8,4 @@ psycopg[binary]==3.2.10
 Pillow==13.0.0
 google-auth[requests]==2.62.0
 requests==2.34.2
+cryptography==51.0.1
