@@ -803,7 +803,7 @@ def install(
         )
         reminders = (
             db()
-            .execute("SELECT * FROM plan_reminders ORDER BY claimed_at DESC LIMIT 50")
+            .execute("SELECT r.*,c.public_id AS client_code,c.name AS client_name FROM plan_reminders r JOIN plan_cycles p ON p.id=r.cycle_id JOIN clients c ON c.id=p.client_id ORDER BY r.claimed_at DESC LIMIT 50")
             .fetchall()
         )
         try:
@@ -853,6 +853,19 @@ def install(
             card_configured=settings().card_enabled and settings().card_pci_ready,
             logo=bool(app.config.get("ME_GUARDE_MAIS_LOGO_PATH")),
         )
+
+    @bp.post("/painel/plano/ciclos/<cycle_id>/aviso-renovacao")
+    @admin_required
+    def send_renewal_notice(cycle_id):
+        admin()
+        from plan_jobs import send_renewal_notice as deliver
+        from notifications import send_email
+        ok, message = deliver(db(), app.config, now(), send_email, cycle_id, manual=True)
+        db().execute("INSERT INTO audit_logs(actor,action,entity_type,entity_id,details,created_at) VALUES(?,?,?,?,?,?)",
+            (actor()['key'], 'aviso_renovacao_manual', 'plano', None, json.dumps({'cycle_id':cycle_id,'sent':ok}), service.iso(now())))
+        db().commit()
+        flash(message, 'success' if ok else 'error')
+        return redirect(url_for('plans.admin_hub'))
 
     def actor():
         staff = current_staff()
