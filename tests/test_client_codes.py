@@ -38,7 +38,7 @@ def test_migrates_client_code_preserving_contract_and_receipt(tmp_path, monkeypa
         for query in ('CLIPCA-1', 'cltpca-1'):
             result = restored.get('/painel/clientes/busca', query_string={'q': query})
             assert result.json['clients'][0]['public_id'] == 'CLIPCA-1'
-            assert 'Cliente Teste' in restored.get('/painel/configuracoes/usuarios', query_string={'q_clients': query}).text
+            assert 'CLIENTE TESTE' in restored.get('/painel/configuracoes/usuarios', query_string={'q_clients': query}).text
         with sqlite3.connect(database) as connection:
             connection.row_factory = sqlite3.Row
             current = dict(connection.execute('SELECT * FROM clients').fetchone())

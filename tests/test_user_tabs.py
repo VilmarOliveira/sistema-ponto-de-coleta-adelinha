@@ -27,15 +27,15 @@ def users_app(tmp_path):
 def test_tabs_separate_accounts_and_search_by_email_id_and_role(users_app):
     app, client = users_app
     clients = client.get('/painel/configuracoes/usuarios').text
-    assert 'Cliente Exclusivo' in clients and 'Gerente Exclusivo' not in clients
+    assert 'CLIENTE EXCLUSIVO' in clients and 'Gerente Exclusivo' not in clients
     assert 'Adicionar cliente' in clients and 'Adicionar membro da equipe' not in clients
     team = client.get('/painel/configuracoes/usuarios?tab=equipe').text
-    assert 'Gerente Exclusivo' in team and 'Cliente Exclusivo' not in team
+    assert 'Gerente Exclusivo' in team and 'CLIENTE EXCLUSIVO' not in team
     assert 'Adicionar membro da equipe' in team and 'Adicionar cliente' not in team
     for query in ('gerente@example.com', 'GERPCA-1', 'gerente'):
         assert 'Gerente Exclusivo' in client.get('/painel/configuracoes/usuarios', query_string={'tab': 'equipe', 'q_team': query, 'q_clients': 'ausente'}).text
     for query in ('cliente@example.com', 'CLIPCA-1'):
-        assert 'Cliente Exclusivo' in client.get('/painel/configuracoes/usuarios', query_string={'q_clients': query, 'q_team': 'ausente'}).text
+        assert 'CLIENTE EXCLUSIVO' in client.get('/painel/configuracoes/usuarios', query_string={'q_clients': query, 'q_team': 'ausente'}).text
     assert 'Nenhum membro da equipe encontrado' in client.get('/painel/configuracoes/usuarios?tab=equipe&q_team=ausente').text
     assert 'Nenhum cliente encontrado' in client.get('/painel/configuracoes/usuarios?q_clients=ausente').text
 
@@ -118,4 +118,4 @@ def test_team_pagination_keeps_search_and_all_accounts_accessible(users_app):
     assert 'Página 1 de 2' in first and 'Página 2 de 2' in second
     assert 'ATEPCA-50' not in first and 'ATEPCA-50' in second
     assert 'value="membro"' in second and 'Membro 00' in first
-    assert 'Gerente Exclusivo' not in first and 'Cliente Exclusivo' not in second
+    assert 'Gerente Exclusivo' not in first and 'CLIENTE EXCLUSIVO' not in second

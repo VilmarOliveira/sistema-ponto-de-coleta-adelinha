@@ -142,7 +142,7 @@ def test_profile_regularization_keeps_identifier_packages_and_original_contract(
     after=row(database)
     for field in ('id','public_id','cpf','name','signature','terms_version','terms_text','accepted_at','contract_hash'):
         assert after[field]==before[field]
-    assert after['residential_street']=='Rua corrigida'
+    assert after['residential_street']=='Rua Corrigida'
     with sqlite3.connect(database) as db:assert db.execute('SELECT * FROM packages').fetchone()==original_package
     google_after_regularization(site)
 

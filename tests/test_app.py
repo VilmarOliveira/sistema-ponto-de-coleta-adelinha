@@ -58,7 +58,7 @@ def test_registration_rejects_invalid_and_duplicate_cpf_preserving_fields(app, c
     invalid = client.post("/cadastro", data={**common, "cpf": "111.111.111-11"})
     assert invalid.status_code == 400
     assert "CPF inválido. Confira os números digitados." in invalid.text
-    assert 'value="Cliente Preservado"' in invalid.text and 'value="Rua Preservada"' in invalid.text
+    assert 'value="CLIENTE PRESERVADO"' in invalid.text and 'value="Rua Preservada"' in invalid.text
     assert sqlite3.connect(app.config["DATABASE"]).execute("SELECT COUNT(*) FROM clients").fetchone()[0] == 0
 
     first = client.post("/cadastro", data={**common, "cpf": "529.982.247-25"})
@@ -66,7 +66,7 @@ def test_registration_rejects_invalid_and_duplicate_cpf_preserving_fields(app, c
     duplicate = client.post("/cadastro", data={**common, "cpf": "52998224725"})
     assert duplicate.status_code == 409
     assert "Este CPF já possui cadastro." in duplicate.text
-    assert 'value="Cliente Preservado"' in duplicate.text and 'value="Rua Preservada"' in duplicate.text
+    assert 'value="CLIENTE PRESERVADO"' in duplicate.text and 'value="Rua Preservada"' in duplicate.text
     assert sqlite3.connect(app.config["DATABASE"]).execute("SELECT COUNT(*) FROM clients").fetchone()[0] == 1
 
 
@@ -99,7 +99,7 @@ def test_client_edits_only_own_contact_and_residential_address(app, client):
     assert "Dados atualizados com sucesso" in response.text
     connection = sqlite3.connect(app.config["DATABASE"])
     row = connection.execute("SELECT name,cpf,phone,email,residential_street FROM clients WHERE id=1").fetchone()
-    assert row == ("Cliente Teste", "52998224725", "16977776666", "novo@example.com", "Rua Própria")
+    assert row == ("CLIENTE TESTE", "52998224725", "16977776666", "novo@example.com", "Rua Própria")
 
 
 def test_client_edit_rejects_invalid_email_and_requires_login(app, client):
@@ -143,7 +143,7 @@ def test_package_form_search_select_and_register_flow(app, client):
         response = client.get("/painel/clientes/busca", query_string={"q": query})
         assert response.status_code == 200
         assert response.json["clients"][0]["id"] == 1
-        assert response.json["clients"][0]["name"] == "Maria da Silva"
+        assert response.json["clients"][0]["name"] == "MARIA DA SILVA"
         assert response.json["clients"][0]["public_id"] == "CLIPCA-1"
 
     selected_id = client.get("/painel/clientes/busca", query_string={"q": "Maria"}).json["clients"][0]["id"]
@@ -254,7 +254,7 @@ def test_whatsapp_arrival_action_uses_encoded_complete_message(client):
     href = re.search(r'href="(https://wa\.me/[^\"]+)"[^>]*>Avisar</a>', page)
     assert href is not None
     message = parse_qs(urlparse(html.unescape(href.group(1))).query)["text"][0]
-    assert message.startswith("Olá, Maria da Silva! 😊\n\nSeu pacote PCTPCA-1, com rastreio BR001234")
+    assert message.startswith("Olá, MARIA DA SILVA! 😊\n\nSeu pacote PCTPCA-1, com rastreio BR001234")
     assert "armazenamento é de R$ 4,90" in message
     assert "4 dias corridos" in message
     assert "A partir do 5º dia" in message
@@ -369,7 +369,7 @@ def test_admin_edits_client_changes_password_and_deactivates_with_history(app, c
     response = client.post("/painel/clientes/1/remover", data={"confirmation": "CLIPCA-1", "csrf_token": token(client)}, follow_redirects=True)
     assert "Cliente desativado" in response.text
     connection = sqlite3.connect(app.config["DATABASE"])
-    assert connection.execute("SELECT name,active,session_version FROM clients").fetchone() == ("Nome Atualizado", 0, 3)
+    assert connection.execute("SELECT name,active,session_version FROM clients").fetchone() == ("NOME ATUALIZADO", 0, 3)
     actions = [row[0] for row in connection.execute("SELECT action FROM audit_logs ORDER BY id")]
     assert actions == ["editar", "alterar_senha", "desativar"]
 
@@ -383,9 +383,9 @@ def test_admin_edit_rejects_invalid_cpf_and_preserves_submitted_fields(app, clie
         "residential_district": "Centro", "residential_city": "Franca", "residential_state": "SP",
         "csrf_token": token(client)}, follow_redirects=True)
     assert "CPF inválido. Confira os números digitados." in response.text
-    assert 'value="Nome Ainda Digitado"' in response.text and 'value="Rua Ainda Digitada"' in response.text
+    assert 'value="NOME AINDA DIGITADO"' in response.text and 'value="Rua Ainda Digitada"' in response.text
     row = sqlite3.connect(app.config["DATABASE"]).execute("SELECT name,cpf FROM clients WHERE id=1").fetchone()
-    assert row == ("Cliente Teste", "52998224725")
+    assert row == ("CLIENTE TESTE", "52998224725")
 
 
 def test_cash_pickup_saves_document_and_payment_confirmation(app, client):
@@ -547,7 +547,7 @@ def test_client_login_logout_and_password_is_hashed(app, client):
     stored = connection.execute("SELECT password_hash FROM clients").fetchone()[0]
     assert stored != "senha-segura"
     response = client.post("/cliente/login", data={"cpf": "529.982.247-25", "password": "senha-segura", "csrf_token": token(client)}, follow_redirects=True)
-    assert "Olá, Cliente Teste" in response.text
+    assert "Olá, CLIENTE TESTE" in response.text
     response = client.post("/cliente/sair", data={"csrf_token": token(client)}, follow_redirects=True)
     assert "FAZER CADASTRO AGORA" in response.text
 
@@ -621,7 +621,7 @@ def test_withdrawal_snapshot_detail_restart_and_pdf(app, client, receiver, docum
     connection = sqlite3.connect(app.config["DATABASE"])
     snapshot = connection.execute("""SELECT package_public_id,client_id,client_name,client_public_id,service_amount,
         late_days,late_amount,total_amount FROM pickup_packages""").fetchone()
-    assert snapshot == ("PCTPCA-1", 1, "Cliente Teste", "CLIPCA-1", 4.9, 0, 0, 4.9)
+    assert snapshot == ("PCTPCA-1", 1, "CLIENTE TESTE", "CLIPCA-1", 4.9, 0, 0, 4.9)
     connection.execute("UPDATE clients SET name='Nome alterado' WHERE id=1")
     connection.execute("UPDATE packages SET base_price=99 WHERE id=1")
     connection.commit()
@@ -632,8 +632,8 @@ def test_withdrawal_snapshot_detail_restart_and_pdf(app, client, receiver, docum
         session["staff"] = "staff"
     detail = restarted_client.get("/painel/pacotes/1")
     assert detail.status_code == 200
-    assert b"Cliente Teste" in detail.data
-    assert receiver.encode() in detail.data
+    assert b"CLIENTE TESTE" in detail.data
+    assert receiver.upper().encode() in detail.data
     assert document.encode() in detail.data
     assert b"R$ 4,90" in detail.data
 
@@ -641,8 +641,8 @@ def test_withdrawal_snapshot_detail_restart_and_pdf(app, client, receiver, docum
     assert pdf.status_code == 200
     assert pdf.mimetype == "application/pdf"
     assert pdf.data.startswith(b"%PDF-")
-    assert b"Cliente Teste" in pdf.data
-    assert receiver.encode() in pdf.data
+    assert b"CLIENTE TESTE" in pdf.data
+    assert receiver.upper().encode() in pdf.data
     assert b"/Subtype /Image" in pdf.data
 
 

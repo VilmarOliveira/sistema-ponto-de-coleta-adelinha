@@ -854,6 +854,19 @@ def install(
             logo=bool(app.config.get("ME_GUARDE_MAIS_LOGO_PATH")),
         )
 
+    @bp.post("/painel/plano/ciclos/<cycle_id>/aviso-renovacao")
+    @admin_required
+    def send_renewal_notice(cycle_id):
+        admin()
+        from plan_jobs import send_renewal_notice as deliver
+        from notifications import send_email
+        ok, message = deliver(db(), app.config, now(), send_email, cycle_id, manual=True)
+        db().execute("INSERT INTO audit_logs(actor,action,entity_type,entity_id,details,created_at) VALUES(?,?,?,?,?,?)",
+            (actor()['key'], 'aviso_renovacao_manual', 'plano', None, json.dumps({'cycle_id':cycle_id,'sent':ok}), service.iso(now())))
+        db().commit()
+        flash(message, 'success' if ok else 'error')
+        return redirect(url_for('plans.admin_hub'))
+
     def actor():
         staff = current_staff()
         return {

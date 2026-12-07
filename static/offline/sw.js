@@ -1,8 +1,8 @@
-const CACHE='adelinha-offline-shell-v10';
-// Keep the previous generic cache while already-open v9 pages finish updating.
-const PREVIOUS='adelinha-offline-shell-v9';
+const CACHE='adelinha-offline-shell-v11';
+// Keep the previous generic cache while already-open v10 pages finish updating.
+const PREVIOUS='adelinha-offline-shell-v10';
 const SHELL='/static/offline/index.html';
-const ASSETS=[SHELL,'/static/offline/offline.css','/static/offline/offline.js','/static/offline/finance.js','/static/offline/qrcode.js'];
+const ASSETS=[SHELL,'/static/text_normalization.js','/static/offline/offline.css','/static/offline/offline.js','/static/offline/finance.js','/static/offline/qrcode.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('adelinha-offline-shell-')&&key!==CACHE&&key!==PREVIOUS).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 async function shellAsset(path){const cache=await caches.open(CACHE);return await cache.match(path)||fetch(path);}
