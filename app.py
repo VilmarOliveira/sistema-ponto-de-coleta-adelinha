@@ -158,7 +158,7 @@ def terms_text():
 
 
 def create_app(test_config=None):
-    from environment_mode import is_test_environment, database_fingerprint, test_integration_enabled
+    from environment_mode import is_test_environment, database_fingerprint, manual_pix_enabled, test_integration_enabled
     app = Flask(__name__)
     from performance import install as install_asset_delivery
     install_asset_delivery(app)
@@ -1935,8 +1935,8 @@ def create_app(test_config=None):
                 return {'error':'Há Pix Fast reservado para esses pacotes. Consulte ou cancele antes de mudar a modalidade.','payment_url':payment_url,'switch_required':True,'switch_order_ids':[row['order_id'] for row in held]},409
         setting = db().execute("SELECT pix_receiver_name,pix_key,pix_key_type FROM settings WHERE id=1").fetchone()
         receiver = setting["pix_receiver_name"]
-        payload = pix_payload(setting["pix_key"], receiver, float(final_total)) if receiver and setting["pix_key_type"]=="CNPJ" and final_total > 0 and not is_test_environment(app.config) else None
-        qr_data = qr_code_data_url(payload) if payload else None
+        payload = pix_payload(setting["pix_key"], receiver, float(final_total)) if receiver and setting["pix_key_type"]=="CNPJ" and final_total > 0 and manual_pix_enabled(app.config) else None
+        qr_data = qr_code_data_url(payload, manual=True) if payload else None
         return {"fast_available":pickup_payments.fast_available(float(final_total)),"fast_range_message":pickup_payments.FAST_RANGE_MESSAGE,"package_coverage":[{"id":p["id"],"message":plan_service.coverage_description(db(),p),"late":fees(p)["late_fee"]} for p in packages],"payment_url":payment_url,"total": float(final_total), "package_total": package_total, "surcharge_amount": float(surcharge_amount),
             "original_total": float(original_total), "discount_amount": float(discount_amount),
             "package_total_display": f"R$ {package_total:.2f}".replace(".", ","),
@@ -1945,7 +1945,7 @@ def create_app(test_config=None):
             "original_total_display": f"R$ {original_total:.2f}".replace(".", ","),
             "discount_display": f"R$ {discount_amount:.2f}".replace(".", ","),
             "discount_type": discount_type, "discount_input": float(discount_input) if discount_input is not None else None,
-            "pix_code": payload, "qr_code": qr_data, "pix_configured": bool(receiver and setting["pix_key_type"]=="CNPJ"), "pix_zero_total": final_total == 0}
+            "pix_code": payload, "qr_code": qr_data, "pix_configured": bool(payload and qr_data), "pix_message": ("Pix AI desativado no ambiente de testes. Peça ao administrador para habilitar o Pix manual." if not manual_pix_enabled(app.config) else "Configure a chave CNPJ e o nome do titular para usar Pix AI."), "pix_zero_total": final_total == 0}
 
     @app.post("/retiradas")
     @login_required
@@ -2362,9 +2362,9 @@ def valid_document(document_type, number):
     return False
 
 
-def qr_code_data_url(payload):
-    from environment_mode import is_test_environment
-    if is_test_environment():
+def qr_code_data_url(payload, *, manual=False):
+    from environment_mode import is_test_environment, manual_pix_enabled
+    if is_test_environment() and (not manual or not manual_pix_enabled()):
         return None
     image = qrcode.make(payload)
     output = BytesIO()
