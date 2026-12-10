@@ -411,12 +411,11 @@ async function updatePayment(event) {
   }
   if (method === 'Pix AI') {
     if(data.pix_zero_total){pixArea.hidden=true;submitPickup.disabled=false;document.querySelector('#pix-code').value='';document.querySelector('#pix-qr').removeAttribute('src');document.querySelector('#payment-confirmation-text').textContent='Total zero: confiro a entrega sem cobrança.';}
-    else if (!data.pix_configured) {
-      pixArea.hidden=true;submitPickup.disabled=!data.pix_zero_total;error.hidden=false;error.textContent='Configure a chave CNPJ e o nome do titular para usar Pix AI.';
-    } else if (data.pix_zero_total) {
+    else if (!data.pix_configured || !data.pix_code || !data.qr_code) {
       document.querySelector('#pix-qr').removeAttribute('src');
-      document.querySelector('#pix-code').value = '';
-      document.querySelector('#pix-code').placeholder = 'Total zerado: não é necessário gerar cobrança Pix.';
+      document.querySelector('#pix-code').value='';
+      pixArea.hidden=true;submitPickup.disabled=true;error.hidden=false;
+      error.textContent=data.pix_message||'Não foi possível gerar o Pix AI. Confira a chave CNPJ, o titular e as configurações do ambiente.';
     } else {
       document.querySelector('#pix-qr').src = data.qr_code;
       document.querySelector('#pix-code').value = data.pix_code;

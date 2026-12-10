@@ -25,10 +25,17 @@ def database_fingerprint(database):
 
 
 def test_integration_enabled(name, config=None):
-    """Explicit opt-in for Google/Gmail only; payment guards stay unconditional."""
+    """Explicit opt-in for Google/Gmail only; external payment API guards stay unconditional."""
     if name not in ('GOOGLE_LOGIN', 'EMAIL'):
         return False
     if config is None and has_app_context():
         config = current_app.config
     key = 'STAGING_' + name + '_ENABLED'
     return str((config or {}).get(key, os.getenv(key, '0'))).strip().lower() in ('1', 'true')
+
+
+def manual_pix_enabled(config=None):
+    """Local Pix only; does not enable FastFlow or any external payment API."""
+    if config is None and has_app_context():config=current_app.config
+    if not is_test_environment(config):return True
+    return str((config or {}).get('STAGING_MANUAL_PIX_ENABLED',os.getenv('STAGING_MANUAL_PIX_ENABLED','0'))).strip().lower() in ('1','true')

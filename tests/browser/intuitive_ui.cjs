@@ -91,6 +91,15 @@ fs.mkdirSync(out, {recursive:true});
       await switchResponse;
       await page.waitForFunction(()=>!document.querySelector('#pix-area').hidden);
       assert.equal(switchCalls,1);
+      // A configured receiver without a usable payload must not show a broken image.
+      summary.pix_code=null;summary.qr_code=null;
+      await page.locator('[name="payment_method"][value="Dinheiro"]').check();
+      await page.locator('[name="payment_method"][value="Pix AI"]').check();
+      await page.waitForFunction(()=>document.querySelector('#pix-area').hidden&&!document.querySelector('#pickup-payment-error').hidden);
+      assert.equal(await page.locator('#pix-qr').getAttribute('src'),null);
+      assert.equal(await page.locator('#pix-code').inputValue(),'');
+      assert.equal(await page.locator('#pickup-submit').isDisabled(),true);
+
       await page.unroute('**/painel/retirada/resumo');await page.unroute('**/painel/retirada/trocar-modalidade');
 
       await visit('/painel/configuracoes','settings');
