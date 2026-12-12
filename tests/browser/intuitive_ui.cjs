@@ -81,6 +81,17 @@ fs.mkdirSync(out, {recursive:true});
       const shortcuts=await page.locator('.dashboard-shortcuts').boundingBox();
       assert.ok(Math.abs(shortcuts.x+shortcuts.width/2-width/2)<2);
       assert.match(await page.locator('main').textContent(),/Pequeno — [0-9,]+ \+ [0-9,]+ \+ [0-9,]+ = [0-9,]+ cm — [0-9,]+ kg/);
+      await page.getByRole('link',{name:'Todos os pacotes',exact:true}).click();
+      await page.getByRole('searchbox',{name:'Buscar pacotes'}).waitFor();
+      await page.waitForLoadState('networkidle');
+      assert.equal(new URL(page.url()).pathname,'/painel/pacotes');
+      assert.ok(await page.locator('.catalog-list article.package').count()>0);
+      await page.getByRole('link',{name:/^Retirados \(/}).click();
+      await page.getByRole('searchbox',{name:'Buscar pacotes'}).waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('status'),'picked');
+      await page.getByRole('link',{name:'Visão geral',exact:true}).click();
+      await page.locator('#pickup-form').waitFor();
+      await page.waitForLoadState('networkidle');
       for(const [kind,title] of [['today','Vencem hoje'],['late','Atrasados'],['expired','Prazo de 10 dias encerrado']]){
         await page.locator('.alert-card[href$="/'+kind+'"]').click();
         await page.getByRole('heading',{name:title,exact:true}).waitFor();

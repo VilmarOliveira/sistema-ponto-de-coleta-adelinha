@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Todos os pacotes · Ponto de Coleta Adelinha{% endblock %}
+{% block styles %}<style>
+.package-tabs{margin:1rem 0 1.5rem}.catalog-filters{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0}.catalog-filters a{white-space:normal;text-align:center}.catalog-filters .alert-today{background:#fff4cc}.catalog-filters .alert-late{background:#ffe4c7}.catalog-filters .alert-expired{background:#ffdbd9}.catalog-filters [aria-current]{outline:3px solid var(--primary,#007f86);outline-offset:2px}.catalog-header{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;justify-content:space-between}.catalog-header h2{margin:0;font-size:1.15rem;overflow-wrap:anywhere}.catalog-status{border-radius:1rem;padding:.25rem .7rem;background:#e7f7f7}.catalog-status.alert-today{background:#fff4cc}.catalog-status.alert-late{background:#ffe4c7}.catalog-status.alert-expired{background:#ffdbd9}.catalog-list .package{margin:1rem 0}.catalog-list p{overflow-wrap:anywhere}.catalog-search{display:flex;flex-wrap:wrap;gap:.7rem}.catalog-search input{flex:1 1 260px;min-width:0}.catalog-search .button{flex:0 0 auto}
+</style>{% endblock %}
+{% block content %}
+<h1>{{ icon('box') }} Pacotes</h1>
+{% include 'package_tabs.html' %}
+<section class="panel-card">
+<nav class="catalog-filters" aria-label="Filtrar pacotes por situação">{% for key,label in labels.items() %}<a class="button ghost alert-{{ key }}" {% if kind==key %}aria-current="page"{% endif %} href="{{ url_for('package_catalog_list',status=key,q=q) }}">{{ label }} ({{ counts[key] }})</a>{% endfor %}</nav>
+<form class="catalog-search" method="get"><input type="hidden" name="status" value="{{ kind }}"><input type="search" name="q" value="{{ q }}" maxlength="200" aria-label="Buscar pacotes" placeholder="Cliente, CPF, rastreio ou código do pacote"><button class="button primary">Buscar</button>{% if q %}<a class="button ghost" href="{{ url_for('package_catalog_list',status=kind) }}">Limpar busca</a>{% endif %}</form>
+<p role="status">{{ counts[kind] }} pacote(s) encontrado(s).</p>
+<div class="catalog-list">{% for p in packages %}<article class="package">
+<div class="catalog-header"><h2>{{ p.public_id }} · {{ p.client_name }}</h2><span class="catalog-status alert-{{ p.catalog_kind }}">{{ labels[p.catalog_kind] }}</span></div>
+<p>Rastreio: {{ p.tracking }}</p><p>{{ package_summary(p) }}</p>
+{% if p.status=='retirado' %}<p>Retirado em {{ p.picked_at|local_datetime if p.picked_at else 'data não informada' }}</p>{% else %}<p>{{ package_coverage_description(p) }}</p><p>{{ p.late_days }} dia(s) de atraso · Total a pagar: <b>R$ {{ '%.2f'|format(p.total)|replace('.',',') }}</b></p>{% endif %}
+<a class="button ghost" href="{{ url_for('package_detail',package_id=p.id) }}">Ver pacote</a>
+</article>{% else %}<p>Nenhum pacote encontrado.</p>{% endfor %}</div>
+{% if pages>1 %}<nav class="pagination" aria-label="Paginação dos pacotes">{% if page>1 %}<a class="button ghost" href="{{ url_for('package_catalog_list',status=kind,q=q,page=page-1) }}">Anterior</a>{% endif %}<span>Página {{ page }} de {{ pages }}</span>{% if page<pages %}<a class="button ghost" href="{{ url_for('package_catalog_list',status=kind,q=q,page=page+1) }}">Próxima</a>{% endif %}</nav>{% endif %}
+</section>{% endblock %}
