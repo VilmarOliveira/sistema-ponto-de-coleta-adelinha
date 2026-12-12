@@ -1,3 +1,4 @@
+import package_measures
 """Pickup dates use Franca's America/Sao_Paulo zone, including inclusive ranges."""
 
 from datetime import datetime, timedelta, date
@@ -46,4 +47,9 @@ def rows(db, args, today):
         if start is None or start <= value < end:
             found.append((value, dict(row)))
     found.sort(key=lambda x: (x[0], x[1]["id"]), reverse=True)
-    return mode, [r for _, r in found]
+    entries=[r for _,r in found]
+    by_id={row['id']:row for row in entries}
+    for row in entries:row['packages']=[]
+    for package in package_measures.pickup_records(db,list(by_id)):
+        by_id[package['pickup_id']]['packages'].append(package)
+    return mode, entries

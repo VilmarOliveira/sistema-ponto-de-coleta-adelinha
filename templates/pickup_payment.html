@@ -9,7 +9,7 @@
 </p>
 <p class="payment-status" data-plan-status role="status">{{ "Modalidade substituída pela equipe" if order.superseded_at else labels.get(order.state,order.state) }}</p>
 <details>
-<summary>Pacotes e valores</summary>{% for p in packages %}<p>{{ p.public_id }} · {{ p.tracking }} · {{ p.category }}<br>{{ package_coverage_description(p) }}<br>Taxa de atraso: R$ {{ '%.2f'|format(p.late_fee)|replace('.',',') }}</p>{% endfor %}<p>Pacotes + taxa de atraso: R$ {{ '%.2f'|format(snapshot.package_total)|replace('.',',') }}<br>Acréscimo: R$ {{ '%.2f'|format(snapshot.surcharge_amount)|replace('.',',') }}<br>Desconto: R$ {{ '%.2f'|format(snapshot.discount_amount)|replace('.',',') }}<br>Total a pagar: R$ {{ '%.2f'|format(snapshot.final_total)|replace('.',',') }}</p>
+<summary>Pacotes e valores</summary>{% for p in packages %}<p>{{ p.public_id }} · {{ p.tracking }} · {{ package_summary(p) }}<br>{{ package_coverage_description(p) }}<br>Taxa de atraso: R$ {{ '%.2f'|format(p.late_fee)|replace('.',',') }}</p>{% endfor %}<p>Pacotes + taxa de atraso: R$ {{ '%.2f'|format(snapshot.package_total)|replace('.',',') }}<br>Acréscimo: R$ {{ '%.2f'|format(snapshot.surcharge_amount)|replace('.',',') }}<br>Desconto: R$ {{ '%.2f'|format(snapshot.discount_amount)|replace('.',',') }}<br>Total a pagar: R$ {{ '%.2f'|format(snapshot.final_total)|replace('.',',') }}</p>
 <p>Os valores desta cobrança ficam reservados. Não altere pacotes, modalidade ou ajustes enquanto houver cobrança em aberto; a entrega física só é registrada ao confirmar abaixo.</p>
 </details>
 {% if pix_window_ended and not order.archived_at %}<p class="notice">O prazo do QR Code terminou. Consulte a cobrança antes de gerar outro Pix.</p>{% endif %}{% if qr %}<p>Escaneie no app do banco ou copie o código.</p>
