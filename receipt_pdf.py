@@ -1,3 +1,4 @@
+from package_measures import summary as package_summary
 """Geração do comprovante histórico de retirada em PDF."""
 import base64
 from datetime import datetime
@@ -152,7 +153,7 @@ def build_receipt_pdf(withdrawal, packages, address):
     discount = _value(withdrawal, "discount_amount")
     fields = (
         ("Rastreio registrado", _display(_value(withdrawal, "snapshot_tracking"))),
-        ("Categoria registrada", _display(_value(withdrawal, "snapshot_category"))),
+        ("Categoria registrada", package_summary(withdrawal)),
         ("Aviso de chegada registrado", _local_datetime(_value(withdrawal, "snapshot_notified_at"))),
         ("Cliente registrado na retirada", f"{_display(_value(withdrawal, 'snapshot_client_name'))} — {_display(_value(withdrawal, 'snapshot_client_public_id'))}"),
         ("Data e hora", _local_datetime(_value(withdrawal, "picked_at"))),

@@ -1,3 +1,4 @@
+import package_measures
 """Apply compatible offline operations using existing prices, reservations and plan rules."""
 import json
 import hashlib
@@ -191,5 +192,6 @@ def apply(db,event,staff,now,revision,contract=None):
             tracking_code=p['tracking'],package_category=p['category'],notified_at=p['notified_at'],service_amount=total['base'],
             late_days=total['late_days'],total_amount=total['total'],prepaid_amount=pickup_payments.prepaid(db,p['id'])[0])
         keys=list(columns);db.execute('INSERT INTO pickup_packages('+','.join(keys)+') VALUES('+','.join('?' for _ in keys)+')',tuple(columns[k] for k in keys))
+        package_measures.capture(db,pickup_id,p)
         db.execute("UPDATE packages SET status='retirado',picked_at=? WHERE id=?",(occurred.isoformat(),p['id']))
     return kind,pickup_id,'Retirada CMPPCA-'+str(pickup_id)+' importada; pagamento conferido manualmente.'

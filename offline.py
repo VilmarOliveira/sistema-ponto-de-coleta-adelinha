@@ -7,6 +7,7 @@ import math
 import re
 import uuid
 import os
+import package_measures
 import offline_import
 import offline_recovery
 from core import pix_payload, classify_package
@@ -291,6 +292,11 @@ def install(app, db, login_required, current_staff, now, current_contract):
         if allow_pix and setting['pix_key_type']=='CNPJ' and setting['pix_key'] and setting['pix_receiver_name']:
             pix=dict(enabled=True,key=setting['pix_key'],receiver_name=setting['pix_receiver_name'],city='FRANCA')
         history=[dict(x) for x in db().execute("SELECT id,picked_at,receiver_name,payment_method,total_paid,payment_note FROM pickups ORDER BY id DESC LIMIT 100").fetchall()]
+        history_by_id={row['id']:row for row in history}
+        for row in history:row['packages']=[]
+        for package in package_measures.pickup_records(db(),list(history_by_id)):
+            package['measure_summary']=package_measures.summary(package)
+            history_by_id[package['pickup_id']]['packages'].append(package)
         result=identity(staff)
         version,label,body=current_contract()
         result.update(prices=dict(small=classify_package(10,10,10,1)[1],large=classify_package(50,50,50,20)[1]),contract=dict(version=version,label=label,body=body,digest=hashlib.sha256(body.encode()).hexdigest()),pix=pix,history=history,prepared_at=now().isoformat(),expires_at=(now()+timedelta(days=7)).isoformat(),

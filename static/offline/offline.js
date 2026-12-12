@@ -13,9 +13,25 @@
    const name=el.dataset.uiIcon||rules.find(([regex])=>regex.test(el.textContent.trim()))?.[1]||'clipboard';el.prepend(uiIcon(name));
   }
  }
+ function packageSummary(p){
+  const fields=['length','width','height','weight'];
+  const saved=fields.some(k=>p['package_'+k]!==null&&p['package_'+k]!==undefined);
+  const values=fields.map(k=>Number(saved?p['package_'+k]:(p['current_'+k]??p[k])));
+  const valid=n=>Number.isFinite(n)&&n>0,fmt=n=>Number(n.toPrecision(15)).toLocaleString('pt-BR',{useGrouping:false,maximumFractionDigits:20});
+  const dims=values.slice(0,3),sum=dims.reduce((a,b)=>a+b,0);
+  const category=p.package_category||p.category||(dims.every(valid)&&valid(values[3])?(sum<=80&&values[3]<=10?'Pequeno':'Grande'):'Categoria não registrada');
+  const measures=dims.every(valid)?dims.map(fmt).join(' + ')+' = '+fmt(sum)+' cm':'Medidas não registradas';
+  return category+' — '+measures+' — '+(valid(values[3])?fmt(values[3])+' kg':'Peso não registrado');
+ }
+ function pickupPackageLabels(data){
+  return (data.package_refs||[]).map(ref=>{
+   const p=data.package_measures?.find(p=>p.ref===ref)||projected().packages.find(p=>p.ref===canonical(ref,'package'));
+   return p?(p.public_id||p.tracking||ref)+' · '+packageSummary(p):ref+' · Medidas não registradas';
+  }).join('; ');
+ }
  function recordDetails(event){
   const data=event.data,dl=document.createElement('dl');dl.className='record-data';
-  const pairs=[['Nome',data.name||data.receiver_name],['CPF',data.cpf],['Telefone',data.phone],['E-mail',data.email],['Endereço',[data.residential_street,data.residential_number,data.residential_district,data.residential_city,data.residential_state,data.residential_cep,data.residential_complement].filter(Boolean).join(', ')||data.address],['Rastreio',data.tracking],['Medidas',data.width?data.width+' × '+data.height+' × '+data.length+' cm':null],['Peso',data.weight?data.weight+' kg':null],['Pagamento',data.payment_method],['Valor',data.amount!==undefined?OfflineFinance.money(data.amount):null],['Documento',data.document?data.document_type+' • '+data.document:null],['Observação',data.payment_note||data.notes],['Pacotes',data.package_refs?.map(ref=>{const item=state.snapshot.packages.find(p=>'srv:'+p.id===canonical(ref,'package'));return item?.tracking||item?.public_id||'OFF-'+ref.slice(0,8);}).join(', ')]];
+  const pairs=[['Nome',data.name||data.receiver_name],['CPF',data.cpf],['Telefone',data.phone],['E-mail',data.email],['Endereço',[data.residential_street,data.residential_number,data.residential_district,data.residential_city,data.residential_state,data.residential_cep,data.residential_complement].filter(Boolean).join(', ')||data.address],['Rastreio',data.tracking],['Categoria, medidas e peso',event.kind==='package'?packageSummary(data):null],['Pagamento',data.payment_method],['Valor',data.amount!==undefined?OfflineFinance.money(data.amount):null],['Documento',data.document?data.document_type+' • '+data.document:null],['Observação',data.payment_note||data.notes],['Pacotes',data.package_refs?pickupPackageLabels(data):null]];
   for(const [key,value] of pairs)if(value){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=value;dl.append(dt,dd);}
   return dl;
  }
@@ -142,7 +158,7 @@
   for(const p of packages){
    const label=document.createElement('label');label.className='check';
    const check=document.createElement('input');check.type='checkbox';check.value=p.ref;check.name='package_refs';
-   label.append(check,document.createTextNode((p.public_id||p.tracking)+' • '+p.tracking+' • '+p.category));box.append(label);
+   label.append(check,document.createTextNode((p.public_id||p.tracking)+' • '+p.tracking+' • '+packageSummary(p)));box.append(label);
   }
   if(!packages.length)box.textContent='Nenhum pacote aguardando retirada. Registre o aviso de chegada, se necessário.';
   showClient('pickup-client','pickup-client-info');updateQuote();
@@ -253,16 +269,16 @@
   $('package-list').replaceChildren();
   for(const p of packages.filter(p=>[p.public_id,p.tracking,clients.find(c=>c.ref===p.client_ref)?.name].join(' ').toLocaleLowerCase().includes(search))){
    const article=document.createElement('article'),label=document.createElement('span'),owner=clients.find(c=>c.ref===p.client_ref),fee=OfflineFinance.fees(p);
-   const title=document.createElement('strong'),info=document.createElement('small');title.textContent=p.tracking+' • '+(owner?.name||'Cliente');info.textContent=p.category+' • '+(p.notified_at?'Aguardando retirada':'Aguardando aviso')+' • '+OfflineFinance.money(fee.total);label.append(title,info);
+   const title=document.createElement('strong'),info=document.createElement('small');title.textContent=p.tracking+' • '+(owner?.name||'Cliente');info.textContent=packageSummary(p)+' • '+(p.notified_at?'Aguardando retirada':'Aguardando aviso')+' • '+OfflineFinance.money(fee.total);label.append(title,info);
    article.append(label);
    if(!p.notified_at){const button=document.createElement('button');button.textContent='Registrar aviso de chegada';button.type='button';button.addEventListener('click',()=>task(async()=>{await append('notify',{package_ref:p.ref,revision:p.revision||''});say('Aviso registrado localmente. O prazo usa esta data e não será reiniciado na sincronização.');}));article.append(button);}
    decorate(article);$('package-list').append(article);
   }
-  $('online-history').replaceChildren();for(const r of state.snapshot.history||[]){const p=document.createElement('p');p.textContent='CMPPCA-'+r.id+' • '+new Date(r.picked_at).toLocaleString('pt-BR')+' • '+r.receiver_name+' • '+r.payment_method+' • '+OfflineFinance.money(r.total_paid)+(r.payment_note?' • '+r.payment_note:'');$('online-history').append(p);}
+  $('online-history').replaceChildren();for(const r of state.snapshot.history||[]){const p=document.createElement('p');p.textContent='CMPPCA-'+r.id+' • '+new Date(r.picked_at).toLocaleString('pt-BR')+' • '+r.receiver_name+' • '+r.payment_method+' • '+OfflineFinance.money(r.total_paid)+(r.packages?.length?' • '+r.packages.map(p=>(p.package_public_id||p.package_id)+' · '+(p.measure_summary||packageSummary(p))).join('; '):'')+(r.payment_note?' • '+r.payment_note:'');$('online-history').append(p);}
  }
  function printReceipt(op){
   const box=$('local-receipt');box.replaceChildren();const heading=document.createElement('h2');heading.textContent='Comprovante local • '+(op.linked_id?'CMPPCA-'+op.linked_id:'OFF-'+op.event.id.slice(0,8));box.append(heading);
-  const d=op.event.data;for(const value of ['Registrado em '+new Date(op.event.created_at).toLocaleString('pt-BR'),'Quem retirou: '+d.receiver_name,d.document_type+': '+d.document,'Pacotes: '+d.package_refs.join(', '),'Pagamento: '+d.payment_method,'Valor: '+OfflineFinance.money(d.amount),'Observação: '+(d.payment_note||d.notes||'—'),op.state==='linked'?'Integrado ao sistema online':'Registro local aguardando sincronização']){
+  const d=op.event.data;for(const value of ['Registrado em '+new Date(op.event.created_at).toLocaleString('pt-BR'),'Quem retirou: '+d.receiver_name,d.document_type+': '+d.document,'Pacotes: '+pickupPackageLabels(d),'Pagamento: '+d.payment_method,'Valor: '+OfflineFinance.money(d.amount),'Observação: '+(d.payment_note||d.notes||'—'),op.state==='linked'?'Integrado ao sistema online':'Registro local aguardando sincronização']){
    const p=document.createElement('p');p.textContent=value;box.append(p);
   }
   if(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.signature||'')){const image=document.createElement('img');image.src=d.signature;image.alt='Assinatura';image.style.maxWidth='100%';box.append(image);}
@@ -431,7 +447,7 @@
   if(!Number.isFinite(price)){output.textContent=label+' • Valor indisponível. Atualize os dados online.';return;}
   const client=projected().clients.find(c=>c.ref===data.client_ref);
   const covered=!!(client?.plan&&Date.parse(client.plan.ends_at)>Date.now()&&client.plan.available>=cost);
-  output.textContent=label+' • '+OfflineFinance.money(covered?0:price)+(covered?' • Cobertura prevista do plano':'');
+  output.textContent=packageSummary({...data,category:label})+' • '+OfflineFinance.money(covered?0:price)+(covered?' • Cobertura prevista do plano':'');
  }
  $('package-form').addEventListener('input',category);
  $('package-form').addEventListener('submit',event=>{event.preventDefault();task(async()=>{
@@ -451,6 +467,7 @@
   if(!data.package_refs.length)throw new Error('Selecione ao menos um pacote.');
   if(!signed)throw new Error('Colete a assinatura de quem retira.');
   data.revisions={};for(const ref of data.package_refs){const p=state.snapshot.packages.find(x=>'srv:'+x.id===ref);if(p)data.revisions[ref]=p.revision;}
+  data.package_measures=projected().packages.filter(p=>data.package_refs.includes(p.ref)).map(p=>({ref:p.ref,public_id:p.public_id,tracking:p.tracking,category:p.category,width:p.width,height:p.height,length:p.length,weight:p.weight}));
   data.financial_version=2;data.payment_note=data.notes||'';data.signature=canvas.toDataURL('image/png');data.amount=Number(data.amount);
   const quoted=currentQuote();if(!quoted||OfflineFinance.cents(quoted.total)!==OfflineFinance.cents(data.amount))throw new Error('Confira o total da retirada.');
   if(data.payment_method==='Pix AI'&&data.amount>0){const config=state.snapshot.pix;data.pix={key:config?.key,receiver_name:config?.receiver_name,payload:OfflineFinance.pix(config,data.amount)};}
