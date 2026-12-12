@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block title %}Simulador de pacote · Ponto de Coleta Adelinha{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static',filename='package-simulator.css',v='1') }}">{% endblock %}
+{% block content %}{% include 'package_simulator_form.html' %}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='package-simulator.js',v='1') }}" defer></script>{% endblock %}

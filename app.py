@@ -1,3 +1,4 @@
+import package_simulator
 from text_normalization import normalize
 from werkzeug.datastructures import ImmutableMultiDict
 import offline
@@ -2094,6 +2095,7 @@ def create_app(test_config=None):
     with app.app_context():
         if not init_db(app.config["DATABASE"]):
             app.config["FASTFLOW_ENABLED"] = "0"
+    package_simulator.install(app)
     offline.install(app, db, login_required, current_staff, now, current_contract)
     payment_policies.install(app,db,admin_required,current_staff)
     blog_tools.install(app,db,admin_required,current_staff,now,format_blog_body,validated_image_type)
