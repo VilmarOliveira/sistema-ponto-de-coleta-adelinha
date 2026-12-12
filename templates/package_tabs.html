@@ -1,0 +1,4 @@
+<nav class="actions package-tabs" aria-label="Consulta de pacotes">
+<a class="button {{ 'primary' if request.endpoint=='dashboard' else 'ghost' }}" {% if request.endpoint=='dashboard' %}aria-current="page"{% endif %} href="{{ url_for('dashboard') }}">{{ icon('store') }} Visão geral</a>
+{% if staff_legacy or not staff_account or staff_account.can_packages %}<a class="button {{ 'primary' if request.endpoint=='package_catalog_list' else 'ghost' }}" {% if request.endpoint=='package_catalog_list' %}aria-current="page"{% endif %} href="{{ url_for('package_catalog_list') }}">{{ icon('box') }} Todos os pacotes</a>{% endif %}
+</nav>

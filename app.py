@@ -1,3 +1,4 @@
+import package_catalog
 import package_alerts
 import package_measures
 import package_simulator
@@ -331,7 +332,7 @@ def create_app(test_config=None):
             "edit_client": "can_clients", "admin_client_password": "can_clients",
             "remove_client": "can_clients", "add_package": "can_packages", "package_coverage_preview": "can_packages",
             "edit_package": "can_packages", "delete_package": "can_packages",
-            "notify": "can_packages", "package_detail": "can_packages", "package_alert_list": "can_packages",
+            "notify": "can_packages", "package_detail": "can_packages", "package_alert_list": "can_packages", "package_catalog_list": "can_packages",
             "pickup_history_detail": "can_pickups", "pickup_history": "can_pickups", "pickup_summary": "can_pickups", "pickup": "can_pickups", "receipt": "can_pickups",
         }
         required = permissions.get(request.endpoint)
@@ -1467,6 +1468,20 @@ def create_app(test_config=None):
         packages=[{**row,**fees(row)} for row in selected[(page-1)*25:page*25]]
         return render_template('package_alerts.html',packages=packages,kind=kind,
             title=package_alerts.LABELS[kind],page=page,pages=pages,total=total)
+
+    @app.get('/painel/pacotes')
+    @login_required
+    def package_catalog_list():
+        kind=request.args.get('status','all')
+        query=request.args.get('q','').strip()[:200]
+        try:
+            page=int(request.args.get('page','1'))
+            _,selected,counts,pages=package_catalog.catalog(db(),PACKAGE_COLUMNS_P,now().date(),kind,query,page)
+        except ValueError:abort(400)
+        if page>pages:return redirect(url_for('package_catalog_list',status=kind,q=query,page=pages))
+        packages=[{**row,**fees(row)} for row in selected]
+        return render_template('package_catalog.html',packages=packages,labels=package_catalog.LABELS,
+            counts=counts,kind=kind,q=query,page=page,pages=pages)
 
     @app.get("/painel")
     @login_required
