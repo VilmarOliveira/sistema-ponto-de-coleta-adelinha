@@ -1,0 +1,9 @@
+<article class="package alert-{{ kind }}">
+<h2>{{ p.public_id }} · {{ p.client_name }}</h2>
+<p class="package-measures">{{ package_summary(p) }}</p>
+<p>Rastreio {{ p.tracking }} · Prazo {{ p.deadline }} · {{ p.late_days }} dia(s) de atraso · R$ {{ '%.2f'|format(p.total)|replace('.',',') }}</p>
+<div class="actions">
+<a class="button primary" href="{{ url_for('package_detail',package_id=p.id) }}">Ver pacote</a>
+{% if p.phone %}<a class="button whatsapp" target="_blank" rel="noopener noreferrer" href="https://wa.me/55{{ p.phone }}?text={{ ('Olá, '+p.client_name+'! Lembramos que o pacote '+p.public_id+', rastreio '+p.tracking+', aguarda retirada no Ponto de Coleta Adelinha. Este lembrete não altera o prazo original.')|urlencode }}">Enviar lembrete pelo WhatsApp</a>{% endif %}
+</div>
+</article>

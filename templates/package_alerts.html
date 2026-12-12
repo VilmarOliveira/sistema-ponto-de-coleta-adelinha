@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% from 'icons.html' import icon %}
+{% block title %}{{ title }} · Ponto de Coleta Adelinha{% endblock %}
+{% block content %}
+<section class="panel-card">
+<h1>{{ icon('box') }} {{ title }}</h1>
+<p>{{ total }} pacote(s) nesta situação.</p>
+{% for p in packages %}{% include 'package_alert_item.html' %}{% else %}<p>Nenhum pacote nesta situação.</p>{% endfor %}
+{% if pages>1 %}<nav class="pagination" aria-label="Paginação dos pacotes">
+{% if page>1 %}<a class="button ghost" href="{{ url_for('package_alert_list',kind=kind,page=page-1) }}">Anterior</a>{% endif %}
+<span>Página {{ page }} de {{ pages }}</span>
+{% if page<pages %}<a class="button ghost" href="{{ url_for('package_alert_list',kind=kind,page=page+1) }}">Próxima</a>{% endif %}
+</nav>{% endif %}
+<a class="button ghost bottom-back" href="{{ url_for('dashboard') }}">{{ icon('back') }} Voltar ao painel</a>
+</section>
+{% endblock %}
