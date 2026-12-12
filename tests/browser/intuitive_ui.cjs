@@ -80,6 +80,7 @@ fs.mkdirSync(out, {recursive:true});
       await visit('/__visual__/staff','staff-home');
       const shortcuts=await page.locator('.dashboard-shortcuts').boundingBox();
       assert.ok(Math.abs(shortcuts.x+shortcuts.width/2-width/2)<2);
+      assert.match(await page.locator('main').textContent(),/Pequeno — [0-9,]+ \+ [0-9,]+ \+ [0-9,]+ = [0-9,]+ cm — [0-9,]+ kg/);
       const methods = await page.locator('[name=payment_method]').evaluateAll(els=>els.map(e=>e.value));
       assert.deepEqual(methods,['Pix Fast','Pix AI','Dinheiro']);
       let switched=false,switchCalls=0;

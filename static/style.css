@@ -73,3 +73,5 @@ input[type=file]::file-selector-button:hover{background:var(--teal-soft-hover)}
 [data-upload-error]{color:#9a2416;font-weight:600}
 .site-photos-settings .banner-preview{aspect-ratio:4/3;height:auto;max-height:360px;object-fit:contain}
 .blog-cover-preview{aspect-ratio:16/9;height:auto;max-height:360px;object-fit:contain}
+
+.package-measures{display:block;line-height:1.5;overflow-wrap:anywhere}

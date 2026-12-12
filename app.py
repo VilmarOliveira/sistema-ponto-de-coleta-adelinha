@@ -1,3 +1,4 @@
+import package_measures
 import package_simulator
 from text_normalization import normalize
 from werkzeug.datastructures import ImmutableMultiDict
@@ -66,7 +67,7 @@ ADDRESS = PICKUP_ADDRESS  # compatibilidade com comprovantes e integrações exi
 CLIENT_COLUMNS = "id,public_id,name,cpf,phone,email,terms_version,terms_text,signature,accepted_at,active,session_version,residential_cep,residential_street,residential_number,residential_district,residential_city,residential_state,residential_complement,legacy_public_id,contract_public_id,document_brand_version,document_logo_present,terms_display_label"
 PACKAGE_COLUMNS = "id,public_id,client_id,tracking,width,height,length,weight,shelf,category,base_price,status,created_at,notified_at,picked_at"
 PICKUP_COLUMNS = "id,receiver_name,receiver_document,document_type,signature,staff,picked_at,base_total,late_total,total_paid,payment_method,payment_confirmed,payment_confirmed_at,payment_confirmed_by,discount_type,discount_input,discount_amount,original_total,final_total,discount_applied_by,surcharge_amount,surcharge_reason,surcharge_applied_by,pix_key_snapshot,pix_receiver_snapshot,pix_key_type_snapshot,document_brand_version,document_logo_present,external_transaction_id,payment_order_id,payment_status,payment_note,offline_operation_id,recorded_offline_at"
-PICKUP_PACKAGE_COLUMNS = "pickup_id,package_id,base_amount,late_amount,package_public_id,client_id,client_name,client_public_id,tracking_code,package_category,notified_at,service_amount,late_days,total_amount"
+PICKUP_PACKAGE_COLUMNS = "pickup_id,package_id,base_amount,late_amount,package_public_id,client_id,client_name,client_public_id,tracking_code,package_category,notified_at,service_amount,late_days,total_amount,package_width,package_height,package_length,package_weight"
 PACKAGE_COLUMNS_P = ",".join(f"p.{column}" for column in PACKAGE_COLUMNS.split(","))
 PICKUP_COLUMNS_PU = ",".join(f"pu.{column}" for column in PICKUP_COLUMNS.split(","))
 
@@ -1712,8 +1713,8 @@ def create_app(test_config=None):
             abort(404)
         withdrawal = db().execute(f"""SELECT {PICKUP_COLUMNS_PU},pp.package_public_id,pp.client_id snapshot_client_id,
             pp.client_name snapshot_client_name,pp.client_public_id snapshot_client_public_id,pp.tracking_code snapshot_tracking,
-            pp.package_category snapshot_category,pp.notified_at snapshot_notified_at,pp.service_amount,pp.late_days,pp.late_amount,pp.total_amount,pp.prepaid_amount
-            FROM pickup_packages pp JOIN pickups pu ON pu.id=pp.pickup_id WHERE pp.package_id=?""", (package_id,)).fetchone()
+            {package_measures.SELECT},pp.package_category snapshot_category,pp.notified_at snapshot_notified_at,pp.service_amount,pp.late_days,pp.late_amount,pp.total_amount,pp.prepaid_amount
+            FROM pickup_packages pp JOIN pickups pu ON pu.id=pp.pickup_id LEFT JOIN packages p ON p.id=pp.package_id WHERE pp.package_id=?""", (package_id,)).fetchone()
         pickup_packages = []
         if withdrawal:
             pickup_packages = db().execute(f"SELECT {PICKUP_PACKAGE_COLUMNS} FROM pickup_packages WHERE pickup_id=? ORDER BY package_id", (withdrawal["id"],)).fetchall()
@@ -1729,8 +1730,8 @@ def create_app(test_config=None):
             abort(404)
         withdrawal = db().execute(f"""SELECT {PICKUP_COLUMNS_PU},pp.package_public_id,pp.client_id snapshot_client_id,
             pp.client_name snapshot_client_name,pp.client_public_id snapshot_client_public_id,pp.tracking_code snapshot_tracking,
-            pp.package_category snapshot_category,pp.notified_at snapshot_notified_at,pp.service_amount,pp.late_days,pp.late_amount,pp.total_amount,pp.prepaid_amount
-            FROM pickup_packages pp JOIN pickups pu ON pu.id=pp.pickup_id WHERE pp.package_id=?""", (package_id,)).fetchone()
+            {package_measures.SELECT},pp.package_category snapshot_category,pp.notified_at snapshot_notified_at,pp.service_amount,pp.late_days,pp.late_amount,pp.total_amount,pp.prepaid_amount
+            FROM pickup_packages pp JOIN pickups pu ON pu.id=pp.pickup_id LEFT JOIN packages p ON p.id=pp.package_id WHERE pp.package_id=?""", (package_id,)).fetchone()
         pickup_packages = db().execute(f"SELECT {PICKUP_PACKAGE_COLUMNS} FROM pickup_packages WHERE pickup_id=? AND client_id=? ORDER BY package_id", (withdrawal["id"], session["client_id"])).fetchall() if withdrawal else []
         return render_template("package_detail.html", package=package, withdrawal=withdrawal, pickup_packages=pickup_packages, client_view=True)
 
@@ -1933,7 +1934,7 @@ def create_app(test_config=None):
         receiver = setting["pix_receiver_name"]
         payload = pix_payload(setting["pix_key"], receiver, float(final_total)) if receiver and setting["pix_key_type"]=="CNPJ" and final_total > 0 and not is_test_environment(app.config) else None
         qr_data = qr_code_data_url(payload) if payload else None
-        return {"fast_available":pickup_payments.fast_available(float(final_total)),"fast_range_message":pickup_payments.FAST_RANGE_MESSAGE,"package_coverage":[{"id":p["id"],"message":plan_service.coverage_description(db(),p),"late":fees(p)["late_fee"]} for p in packages],"payment_url":payment_url,"total": float(final_total), "package_total": package_total, "surcharge_amount": float(surcharge_amount),
+        return {"fast_available":pickup_payments.fast_available(float(final_total)),"fast_range_message":pickup_payments.FAST_RANGE_MESSAGE,"package_coverage":[{"id":p["id"],"summary":package_measures.summary(p),"message":plan_service.coverage_description(db(),p),"late":fees(p)["late_fee"]} for p in packages],"payment_url":payment_url,"total": float(final_total), "package_total": package_total, "surcharge_amount": float(surcharge_amount),
             "original_total": float(original_total), "discount_amount": float(discount_amount),
             "package_total_display": f"R$ {package_total:.2f}".replace(".", ","),
             "surcharge_display": f"R$ {surcharge_amount:.2f}".replace(".", ","),
@@ -2030,6 +2031,7 @@ def create_app(test_config=None):
                     pickup_id,package_id,base_amount,late_amount,package_public_id,client_id,client_name,client_public_id,
                     tracking_code,package_category,notified_at,service_amount,late_days,total_amount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (pickup_id, package["id"], total["base"], total["late_fee"], package["public_id"], owner["id"], owner["name"], owner["public_id"], package["tracking"], package["category"], package["notified_at"], total["base"], total["late_days"], total["total"]))
+                package_measures.capture(connection, pickup_id, package)
                 connection.execute("UPDATE pickup_packages SET prepaid_amount=? WHERE pickup_id=? AND package_id=?", (pickup_payments.prepaid(connection,package["id"])[0],pickup_id,package["id"]))
                 connection.execute("UPDATE packages SET status='retirado', picked_at=? WHERE id=?", (picked_at, package["id"]))
             connection.execute('UPDATE pickups SET external_transaction_id=?,payment_order_id=?,payment_status=? WHERE id=?',(fast_order['transaction_id'] if fast_order else None,fast_order['id'] if fast_order else None,'paid_api' if fast_order else 'zero_total' if final_total==0 else 'paid_manual',pickup_id))
@@ -2072,7 +2074,7 @@ def create_app(test_config=None):
             if not person or not person['active'] or person['session_version']!=session.get('client_session_version'):abort(403)
         row = db().execute(f"""SELECT {PICKUP_COLUMNS_PU},pp.package_public_id,pp.client_id snapshot_client_id,p.client_id owner_id,
             pp.client_name snapshot_client_name,pp.client_public_id snapshot_client_public_id,pp.tracking_code snapshot_tracking,
-            pp.package_category snapshot_category,pp.notified_at snapshot_notified_at,pp.service_amount,pp.late_days,pp.late_amount,pp.total_amount,pp.prepaid_amount
+            {package_measures.SELECT},pp.package_category snapshot_category,pp.notified_at snapshot_notified_at,pp.service_amount,pp.late_days,pp.late_amount,pp.total_amount,pp.prepaid_amount
             FROM pickup_packages pp JOIN pickups pu ON pu.id=pp.pickup_id JOIN packages p ON p.id=pp.package_id
             WHERE pp.pickup_id=? AND pp.package_id=?""", (pickup_id, package_id)).fetchone()
         if not row:
@@ -2090,6 +2092,7 @@ def create_app(test_config=None):
     with app.app_context():
         if not init_db(app.config["DATABASE"]):
             app.config["FASTFLOW_ENABLED"] = "0"
+    package_measures.install(app, db)
     package_simulator.install(app)
     offline.install(app, db, login_required, current_staff, now, current_contract)
     payment_policies.install(app,db,admin_required,current_staff)
@@ -2250,6 +2253,7 @@ def init_db(database):
         "package_public_id": "TEXT", "client_id": "INTEGER", "client_name": "TEXT", "client_public_id": "TEXT",
         "tracking_code": "TEXT", "package_category": "TEXT", "notified_at": "TEXT",
         "service_amount": "REAL", "late_days": "INTEGER", "total_amount": "REAL",
+        "package_width":"DOUBLE PRECISION", "package_height":"DOUBLE PRECISION", "package_length":"DOUBLE PRECISION", "package_weight":"DOUBLE PRECISION",
     })
     ensure_columns(connection, "settings", {"header_image": "BYTEA" if connection.postgres else "BLOB", "header_image_mime": "TEXT", "active_theme_id": "BIGINT", "legacy_staff_active": "INTEGER NOT NULL DEFAULT 1",
         "main_banner_image": "BYTEA" if connection.postgres else "BLOB", "main_banner_mime": "TEXT", "main_banner_updated_at": "TEXT"})

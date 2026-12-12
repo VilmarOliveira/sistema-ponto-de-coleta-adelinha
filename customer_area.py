@@ -1,3 +1,4 @@
+import package_measures
 """Owner-scoped view data for the six customer-area tabs."""
 
 from datetime import timedelta
@@ -80,6 +81,11 @@ def context(db, client, value, fees):
                     ).strftime("%d/%m/%Y"),
                 }
             )
+    withdrawals=[dict(row) for row in withdrawals]
+    by_id={row['id']:row for row in withdrawals}
+    for row in withdrawals:row['packages']=[]
+    for package in package_measures.pickup_records(db,list(by_id),client['id']):
+        by_id[package['pickup_id']]['packages'].append(package)
     return dict(
         warnings=warnings,
         customer_tabs=TABS,
