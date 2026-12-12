@@ -88,6 +88,7 @@ fs.mkdirSync(out, {recursive:true});
         assert.equal(await page.locator('article.package').count(),0);
         await page.getByRole('link',{name:'Voltar ao painel'}).click();
         await page.locator('#pickup-form').waitFor();
+        await page.waitForLoadState('networkidle');
       }
       const methods = await page.locator('[name=payment_method]').evaluateAll(els=>els.map(e=>e.value));
       assert.deepEqual(methods,['Pix Fast','Pix AI','Dinheiro']);
