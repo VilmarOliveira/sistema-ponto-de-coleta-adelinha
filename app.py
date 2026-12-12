@@ -1,3 +1,4 @@
+import package_alerts
 import package_measures
 import package_simulator
 from text_normalization import normalize
@@ -325,7 +326,7 @@ def create_app(test_config=None):
             "edit_client": "can_clients", "admin_client_password": "can_clients",
             "remove_client": "can_clients", "add_package": "can_packages", "package_coverage_preview": "can_packages",
             "edit_package": "can_packages", "delete_package": "can_packages",
-            "notify": "can_packages", "package_detail": "can_packages",
+            "notify": "can_packages", "package_detail": "can_packages", "package_alert_list": "can_packages",
             "pickup_history_detail": "can_pickups", "pickup_history": "can_pickups", "pickup_summary": "can_pickups", "pickup": "can_pickups", "receipt": "can_pickups",
         }
         required = permissions.get(request.endpoint)
@@ -1440,6 +1441,28 @@ def create_app(test_config=None):
         session.clear()
         return redirect(url_for("index"))
 
+    def current_package_alerts():
+        candidates = db().execute(f"""SELECT {PACKAGE_COLUMNS_P},c.name client_name,c.phone
+            FROM packages p JOIN clients c ON c.id=p.client_id
+            WHERE p.status='aguardando_retirada' AND p.notified_at IS NOT NULL
+            ORDER BY p.notified_at,p.id""").fetchall()
+        return package_alerts.group(candidates, now().date())
+
+    @app.get('/painel/alertas/<kind>')
+    @login_required
+    def package_alert_list(kind):
+        if kind not in package_alerts.LABELS:abort(404)
+        try:
+            page=int(request.args.get('page','1'))
+            if page<1:raise ValueError()
+        except ValueError:abort(400)
+        selected=current_package_alerts()[kind]
+        total=len(selected);pages=max(1,(total+24)//25)
+        if page>pages:return redirect(url_for('package_alert_list',kind=kind,page=pages))
+        packages=[{**row,**fees(row)} for row in selected[(page-1)*25:page*25]]
+        return render_template('package_alerts.html',packages=packages,kind=kind,
+            title=package_alerts.LABELS[kind],page=page,pages=pages,total=total)
+
     @app.get("/painel")
     @login_required
     def dashboard():
@@ -1459,16 +1482,7 @@ def create_app(test_config=None):
         # também protege a interface caso uma futura consulta ganhe outro JOIN.
         packages = {package["id"]: package for package in package_rows}.values()
         rows = [{**dict(package), **fees(package)} for package in packages]
-        alerts = {"today": [], "late": [], "expired": []}
-        alert_rows = db().execute(f"""SELECT {PACKAGE_COLUMNS_P},c.name client_name,c.phone FROM packages p JOIN clients c ON c.id=p.client_id
-            WHERE p.status='aguardando_retirada' AND p.notified_at IS NOT NULL ORDER BY p.notified_at LIMIT 200""").fetchall()
-        for package in alert_rows:
-            item = {**dict(package), **fees(package)}
-            day = (now().date() - datetime.fromisoformat(package["notified_at"]).astimezone(TZ).date()).days + 1
-            item["deadline"] = (datetime.fromisoformat(package["notified_at"]).astimezone(TZ).date() + timedelta(days=3)).strftime("%d/%m/%Y")
-            if day == 4: alerts["today"].append(item)
-            elif 5 <= day <= 10: alerts["late"].append(item)
-            elif day >= 11: alerts["expired"].append(item)
+        alerts = current_package_alerts()
         package_form = session.pop("package_form", {})
         settings = db().execute("SELECT pix_receiver_name,pix_key,pix_key_type FROM settings WHERE id=1").fetchone()
         return render_template("dashboard.html", clients=clients, packages=rows, recent_pickups=pickup_history_data.rows(db(),{'filtro':'todas'},now().date())[1][:2], alerts=alerts, q=query, pix=settings["pix_key"], pix_key_type=settings["pix_key_type"], package_form=package_form, pix_receiver_name=settings["pix_receiver_name"], page=page, has_next=has_next)
