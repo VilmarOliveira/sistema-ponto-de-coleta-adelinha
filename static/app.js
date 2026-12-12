@@ -396,7 +396,7 @@ async function updatePayment(event) {
   fastOption.disabled=outside;
   const range=document.querySelector('#pickup-fast-range');range.hidden=!outside;range.textContent=data.fast_range_message;
   const coverage=document.querySelector('#pickup-coverage');coverage.replaceChildren();
-  (data.package_coverage||[]).forEach(item=>{const row=document.createElement('li');row.textContent=`Pacote #${item.id} · ${item.message} Atraso: ${new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(item.late)}.`;coverage.append(row);});
+  (data.package_coverage||[]).forEach(item=>{const row=document.createElement('li');row.textContent=`Pacote #${item.id} · ${item.summary||''} · ${item.message} Atraso: ${new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(item.late)}.`;coverage.append(row);});
   if(method==='Pix Fast' && outside){fastOption.checked=false;fastArea.hidden=true;submitPickup.disabled=true;}
   document.querySelector('#pickup-package-total').textContent = data.package_total_display;
   document.querySelector('#pickup-discount').textContent = data.discount_display;
