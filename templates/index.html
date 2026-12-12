@@ -22,8 +22,12 @@
 
 <dialog class="card-lightbox" data-card-dialog aria-labelledby="card-dialog-title"><div class="card-lightbox-content"><button class="button ghost" type="button" data-card-close aria-label="Fechar imagem ampliada">Fechar ×</button><h2 id="card-dialog-title"></h2><img data-card-full alt=""><p data-card-load-error role="alert" hidden>Não foi possível carregar a imagem. Feche e tente novamente.</p></div></dialog>
 {% include 'home_plan_pricing.html' %}
+{% include 'package_simulator_form.html' %}
 {% if photos %}<section class="home-section"><div class="section-head"><h2>Conheça o Ponto de Coleta Adelinha</h2></div><div class="photo-grid">{% for photo in photos %}<figure><img src="{{ url_for('site_photo_image',photo_id=photo.id) }}?v={{ photo.updated_at|urlencode }}" alt="{{ photo.alt_text }}" width="800" height="600" loading="lazy"><figcaption>{{ photo.kind }}</figcaption></figure>{% endfor %}</div></section>{% endif %}
 <section class="home-section location-card"><div><span class="eyebrow">LOCALIZAÇÃO</span><h2>Ponto de Coleta Adelinha</h2><p>Rua Afonso Borges de Freitas, 795, Jardim Adelinha, Franca/SP.</p><p>Segunda a sexta, 09h–20h · sábado, 09h–12h.</p></div><a class="button primary" target="_blank" rel="noopener noreferrer" href="https://maps.app.goo.gl/5rCTnEns2EDe9RhV6">Como chegar</a></section>
 <section class="home-section faq-callout"><h2>Dúvidas?</h2><p>Consulte respostas sobre cadastro, prazos, valores, retirada e pagamento.</p><a class="button ghost" href="{{ url_for('faq') }}">Ver dúvidas frequentes</a></section>
 {% if show_registration is not defined or show_registration %}<section class="home-section registration-callout" id="cadastro"><a class="button primary" href="{{ url_for('registration_page') }}">FAZER CADASTRO AGORA</a></section>{% endif %}
 {% endblock %}
+
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static',filename='package-simulator.css',v='1') }}">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='package-simulator.js',v='1') }}" defer></script>{% endblock %}
