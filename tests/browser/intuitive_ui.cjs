@@ -29,6 +29,21 @@ fs.mkdirSync(out, {recursive:true});
         if (name) await page.screenshot({path:`${out}/${name}-${width}.png`,fullPage:true});
       }
       await visit('/__visual__/public','home');
+      const simulator=page.locator('[data-package-simulator]');
+      for(const [name,value] of Object.entries({length:'30',width:'30',height:'20',weight:'10'}))await simulator.locator('[name='+name+']').fill(value);
+      await simulator.locator('[type=submit]').click();
+      await page.waitForFunction(()=>document.querySelector('[data-simulator-result]').textContent.includes('Pacote Pequeno'));
+      assert.ok((await simulator.locator('[data-simulator-result]').textContent()).includes('R$ 4,90'));
+      await simulator.locator('[name=weight]').fill('10,01');
+      assert.equal(await simulator.locator('[data-simulator-result]').isVisible(),false);
+      await simulator.locator('[type=submit]').click();
+      await page.waitForFunction(()=>document.querySelector('[data-simulator-result]').textContent.includes('Pacote Grande'));
+      await simulator.locator('[name=weight]').fill('20,01');await simulator.locator('[type=submit]').click();
+      await page.waitForFunction(()=>document.querySelector('[data-simulator-result]').textContent.includes('não pode ser recebido'));
+      await simulator.locator('[type=reset]').click();
+      assert.equal(await simulator.locator('[name=length]').inputValue(),'');
+      assert.equal(await simulator.locator('[data-simulator-result]').isVisible(),false);
+
       assert.equal(await page.locator('.login-mobile').textContent().then(t=>t.trim()),'Login');
       const sizes = await page.locator('.single-package-prices article > svg').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().width));
       assert.ok(sizes[1]>sizes[0]);

@@ -1,0 +1,17 @@
+{% from 'icons.html' import icon %}
+{% set values = simulation_inputs or {} %}
+<section class="home-section package-simulator" id="simulador" aria-labelledby="simulator-title">
+<h2 id="simulator-title">{{ icon('box') }} Simulador de pacote</h2>
+<p>Antes de comprar, confira se podemos receber seu pacote e veja o valor avulso.</p>
+<form action="{{ url_for('package_simulator.calculate') }}" method="get" data-package-simulator>
+<div class="simulator-fields">
+{% for name,label,example in [('length','Comprimento (cm)','30'),('width','Largura (cm)','30'),('height','Altura (cm)','20'),('weight','Peso (kg)','10')] %}
+<label>{{ label }}<input type="text" name="{{ name }}" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" maxlength="20" placeholder="Ex.: {{ example }}" value="{{ values.get(name,'') }}" data-sim-input aria-describedby="simulator-help" required></label>
+{% endfor %}
+</div>
+<div class="actions simulator-actions"><button class="button primary" type="submit">{{ icon('search') }} Calcular pacote</button><button class="button ghost" type="reset">{{ icon('refresh') }} Limpar</button></div>
+<p data-simulator-result class="simulator-result {{ simulation_result.status if simulation_result else '' }}" role="status" aria-live="polite" aria-atomic="true" {% if not simulation_result %}hidden{% endif %}>{{ simulation_result.message if simulation_result else '' }}</p>
+</form>
+<p id="simulator-help" class="muted">Consulte com o vendedor as medidas e o peso do <strong>pacote embalado</strong>. A classificação será conferida no recebimento.</p>
+<p class="muted">Valor avulso, sem considerar plano ou taxas de atraso.</p>
+</section>
