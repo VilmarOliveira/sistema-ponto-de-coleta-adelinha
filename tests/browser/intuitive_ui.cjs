@@ -81,6 +81,15 @@ fs.mkdirSync(out, {recursive:true});
       const shortcuts=await page.locator('.dashboard-shortcuts').boundingBox();
       assert.ok(Math.abs(shortcuts.x+shortcuts.width/2-width/2)<2);
       assert.match(await page.locator('main').textContent(),/Pequeno — [0-9,]+ \+ [0-9,]+ \+ [0-9,]+ = [0-9,]+ cm — [0-9,]+ kg/);
+      for(const [kind,title] of [['today','Vencem hoje'],['late','Atrasados'],['expired','Prazo de 10 dias encerrado']]){
+        await page.locator('.alert-card[href$="/'+kind+'"]').click();
+        await page.getByRole('heading',{name:title,exact:true}).waitFor();
+        assert.equal(new URL(page.url()).pathname,'/painel/alertas/'+kind);
+        assert.equal(await page.locator('article.package').count(),0);
+        await page.getByRole('link',{name:'Voltar ao painel'}).click();
+        await page.locator('#pickup-form').waitFor();
+        await page.waitForLoadState('networkidle');
+      }
       const methods = await page.locator('[name=payment_method]').evaluateAll(els=>els.map(e=>e.value));
       assert.deepEqual(methods,['Pix Fast','Pix AI','Dinheiro']);
       let switched=false,switchCalls=0;
