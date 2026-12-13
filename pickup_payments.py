@@ -710,7 +710,7 @@ def reserve(
     snapshot = {**snapshot, "payer_document": re.sub(r"\D", "", owner["cpf"])}
     oid = str(uuid.uuid4())
     callback = (
-        settings.origin + "/webhooks/fastflow/retiradas/" + oid
+        settings.callback(oid).replace("/pedidos/", "/retiradas/")
         if is_fast
         else "local:" + oid
     )

@@ -4,12 +4,13 @@ No POST retries: the documented PIX API has no idempotency key. Exceptions never
 contain response bodies, request payloads, card numbers, CVV or credentials.
 """
 
-from environment_mode import is_test_environment
+from environment_mode import is_test_environment, real_test_pix_enabled
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import re
 from urllib.parse import urlsplit
 import requests
+import os
 
 BASE_URL = "https://fastdepix.space/api/v1"
 AMOUNT_CENTS = 3390
@@ -51,10 +52,17 @@ class Settings:
     card_pci_ready: bool = False
     new_charges_enabled: bool = True
 
+    test_mode: bool = False
+
     @classmethod
     def from_config(cls, config):
-        if is_test_environment(config):
+        if is_test_environment(config) and not real_test_pix_enabled(config):
             return cls("", "", config.get("FASTFLOW_PUBLIC_ORIGIN", ""), active=False, new_charges_enabled=False)
+        if is_test_environment(config):
+            return cls(config.get('STAGING_FAST_PIX_API_KEY',os.getenv('STAGING_FAST_PIX_API_KEY','')).strip(),
+                config.get('STAGING_FAST_PIX_WEBHOOK_SECRET',os.getenv('STAGING_FAST_PIX_WEBHOOK_SECRET','')).strip(),
+                'https://pontodecoletaadl.servehttp.com', active=enabled(config.get('FASTFLOW_ENABLED','0')),
+                new_charges_enabled=enabled(config.get('FASTFLOW_NEW_CHARGES_ENABLED','0')), test_mode=True)
         return cls(
             config.get("FASTFLOW_API_KEY", "").strip(),
             config.get("FASTFLOW_WEBHOOK_SECRET", "").strip(),
@@ -64,6 +72,7 @@ class Settings:
             and CARD_CHECKOUT_AVAILABLE,
             enabled(config.get("FASTFLOW_CARD_PCI_READY", "0")),
             enabled(config.get("FASTFLOW_NEW_CHARGES_ENABLED", "1")),
+            test_mode=is_test_environment(config),
         )
 
     @property
@@ -85,7 +94,7 @@ class Settings:
         )
 
     def callback(self, order_id):
-        return self.origin + "/webhooks/fastflow/pedidos/" + order_id
+        return self.origin + ("/webhooks/testes-fastflow/pedidos/" if self.test_mode else "/webhooks/fastflow/pedidos/") + order_id
 
 
 def money_matches(value, expected_cents=AMOUNT_CENTS):
@@ -141,7 +150,7 @@ class FastFlow:
         self.rate_guard = rate_guard
 
     def request(self, method, path, *, payload=None, params=None):
-        if is_test_environment():
+        if is_test_environment() and not real_test_pix_enabled():
             raise GatewayError("Fast real desativada no ambiente de testes.", code="test_environment")
         if not self.settings.ready:
             raise GatewayError("Pix Fast não configurado.", code="not_configured")

@@ -86,6 +86,9 @@ ssl_certificate {crt}; ssl_certificate_key {key}; location / {{ proxy_pass http:
                 status,_,body=request(host,path,body='signed-fixture-body',secure=secure)
                 payload=json.loads(body)
                 assert status==200 and payload=={'backend':'production','path':path,'method':'POST','body':'signed-fixture-body'}
+        for path in ['/webhooks/testes-fastflow/pedidos/test-order','/webhooks/testes-fastflow/retiradas/test-order']:
+            status,_,body=request(host,path,body='signed-fixture-body',secure=True)
+            assert status==200 and json.loads(body)['backend']=='test'
         assert json.loads(request('www.pontodecoletaadelinha.com')[2])['backend']=='production'
 
     finally:

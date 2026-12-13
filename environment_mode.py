@@ -39,3 +39,8 @@ def manual_pix_enabled(config=None):
     if config is None and has_app_context():config=current_app.config
     if not is_test_environment(config):return True
     return str((config or {}).get('STAGING_MANUAL_PIX_ENABLED',os.getenv('STAGING_MANUAL_PIX_ENABLED','0'))).strip().lower() in ('1','true')
+
+
+def real_test_pix_enabled(config=None):
+    if config is None and has_app_context():config=current_app.config
+    return str((config or {}).get('STAGING_FAST_PIX_ENABLED',os.getenv('STAGING_FAST_PIX_ENABLED','0'))).strip().lower() in ('1','true')

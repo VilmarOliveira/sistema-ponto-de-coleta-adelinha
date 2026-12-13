@@ -623,6 +623,9 @@ def install(
             "pix_expired": service.fast_pix_window_ended(order, now()),
         }
 
+    @bp.post("/webhooks/testes-fastflow")
+    @bp.post("/webhooks/testes-fastflow/retiradas/<rid>")
+    @bp.post("/webhooks/testes-fastflow/pedidos/<oid>")
     @bp.post("/webhooks/fastflow/retiradas/<rid>")
     @bp.post("/webhooks/fastflow")
     @bp.post("/webhooks/fastflow/pedidos/<oid>")

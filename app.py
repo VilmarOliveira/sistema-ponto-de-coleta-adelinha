@@ -161,7 +161,7 @@ def terms_text():
 
 
 def create_app(test_config=None):
-    from environment_mode import is_test_environment, database_fingerprint, manual_pix_enabled, test_integration_enabled
+    from environment_mode import is_test_environment, database_fingerprint, manual_pix_enabled, test_integration_enabled, real_test_pix_enabled
     app = Flask(__name__)
     from performance import install as install_asset_delivery
     install_asset_delivery(app)
@@ -208,6 +208,11 @@ def create_app(test_config=None):
         app.config.update(SITE_ENVIRONMENT='test', SESSION_COOKIE_NAME='ponto_coleta_teste',
             FASTFLOW_ENABLED='0', FASTFLOW_NEW_CHARGES_ENABLED='0', FASTFLOW_API_KEY='',
             FASTFLOW_WEBHOOK_SECRET='')
+        if real_test_pix_enabled(app.config):
+            app.config.update(STAGING_FAST_PIX_ENABLED='1', FASTFLOW_ENABLED='1', FASTFLOW_NEW_CHARGES_ENABLED='1',
+                FASTFLOW_API_KEY=app.config.get('STAGING_FAST_PIX_API_KEY',os.environ.get('STAGING_FAST_PIX_API_KEY','')),
+                FASTFLOW_WEBHOOK_SECRET=app.config.get('STAGING_FAST_PIX_WEBHOOK_SECRET',os.environ.get('STAGING_FAST_PIX_WEBHOOK_SECRET','')),
+                FASTFLOW_PUBLIC_ORIGIN='https://pontodecoletaadl.servehttp.com')
         if not test_integration_enabled('GOOGLE_LOGIN', app.config):
             app.config.update(GOOGLE_LOGIN_ENABLED='0', GOOGLE_LOGIN_CLIENT_SECRET='')
         elif app.config.get('GOOGLE_LOGIN_REDIRECT_URI') != 'https://pontodecoletaadl.servehttp.com/cliente/google/retorno':
@@ -2383,8 +2388,8 @@ def valid_document(document_type, number):
 
 
 def qr_code_data_url(payload, *, manual=False):
-    from environment_mode import is_test_environment, manual_pix_enabled
-    if is_test_environment() and (not manual or not manual_pix_enabled()):
+    from environment_mode import is_test_environment, manual_pix_enabled, real_test_pix_enabled
+    if is_test_environment() and ((manual and not manual_pix_enabled()) or (not manual and not real_test_pix_enabled())):
         return None
     image = qrcode.make(payload)
     output = BytesIO()
