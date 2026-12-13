@@ -5,7 +5,7 @@
 <p>Antes de comprar, confira se podemos receber seu pacote e veja o valor avulso.</p>
 <form action="{{ url_for('package_simulator.calculate') }}" method="get" data-package-simulator>
 <div class="simulator-fields">
-{% for name,label,example in [('length','Comprimento (cm)','30'),('width','Largura (cm)','30'),('height','Altura (cm)','20'),('weight','Peso (kg)','10')] %}
+{% for name,label,example in [('height','Altura (cm)','20'),('width','Largura (cm)','30'),('length','Comprimento (cm)','30'),('weight','Peso (kg)','10')] %}
 <label>{{ label }}<input type="text" name="{{ name }}" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" maxlength="20" placeholder="Ex.: {{ example }}" value="{{ values.get(name,'') }}" data-sim-input aria-describedby="simulator-help" required></label>
 {% endfor %}
 </div>
