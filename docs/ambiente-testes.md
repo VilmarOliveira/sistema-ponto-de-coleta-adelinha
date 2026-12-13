@@ -121,3 +121,29 @@ Após atualizar o código, reiniciar somente ponto-coleta-teste.service.
 Para desativar, definir STAGING_EMAIL_ENABLED=0 e/ou
 STAGING_GOOGLE_LOGIN_ENABLED=0 e reiniciar esse serviço. Produção não usa essas
 opções. O retorno Google em testes deve ser exatamente o domínio antigo acima.
+
+## Pix Fast real com chave exclusiva de testes
+
+Somente develop oferece esta opção. O padrão continua bloqueado. No arquivo
+/etc/ponto-coleta/site-teste.env, preencher sem copiar a chave de produção:
+
+```ini
+STAGING_FAST_PIX_ENABLED=1
+STAGING_FAST_PIX_API_KEY=<chave exclusiva de testes>
+STAGING_FAST_PIX_WEBHOOK_SECRET=<segredo do webhook de testes com pelo menos 32 caracteres>
+```
+
+Os pagamentos são reais na conta vinculada à chave. O servidor fixa a origem
+https://pontodecoletaadl.servehttp.com e usa callbacks exclusivos:
+/webhooks/testes-fastflow/pedidos/<id> e /webhooks/testes-fastflow/retiradas/<id>.
+Esses callbacks dispensam a senha HTTP do site, mas exigem a assinatura HMAC do
+provedor. Os antigos /webhooks/fastflow continuam direcionados à produção.
+Atualizar develop, reiniciar ponto-coleta-teste.service e executar
+sudo .venv/bin/python scripts/activate_test_proxy.py para atualizar o proxy.
+No painel da chave exclusiva de testes, configurar o webhook como
+https://pontodecoletaadl.servehttp.com/webhooks/testes-fastflow.
+Não apontar os callbacks de testes para produção.
+O segredo deve corresponder ao usado pelo provedor para assinar o webhook.
+Não gerar/cadastrar um segredo arbitrário sem configurar o mesmo no provedor.
+Desativar com STAGING_FAST_PIX_ENABLED=0 e reiniciar o serviço de testes.
+Produção não é alterada. Google, Gmail e Pix AI mantêm opções independentes.
