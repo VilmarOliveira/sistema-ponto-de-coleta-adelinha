@@ -30,6 +30,7 @@ fs.mkdirSync(out, {recursive:true});
       }
       await visit('/__visual__/public','home');
       const simulator=page.locator('[data-package-simulator]');
+      assert.deepEqual(await simulator.locator('[data-sim-input]').evaluateAll(els=>els.map(e=>e.name)),['height','width','length','weight']);
       for(const [name,value] of Object.entries({length:'30',width:'30',height:'20',weight:'10'}))await simulator.locator('[name='+name+']').fill(value);
       await simulator.locator('[type=submit]').click();
       await page.waitForFunction(()=>document.querySelector('[data-simulator-result]').textContent.includes('Pacote Pequeno'));
@@ -78,6 +79,7 @@ fs.mkdirSync(out, {recursive:true});
       await visit('/cliente/plano','customer-plan');
       assert.equal(await page.locator('.plan-payment-label svg[data-icon="pix"]').count(),1);
       await visit('/__visual__/staff','staff-home');
+      assert.deepEqual(await page.locator('#package-form .three input').evaluateAll(els=>els.map(e=>e.name)),['height','width','length']);
       const shortcuts=await page.locator('.dashboard-shortcuts').boundingBox();
       assert.ok(Math.abs(shortcuts.x+shortcuts.width/2-width/2)<2);
       assert.match(await page.locator('main').textContent(),/Pequeno — [0-9,]+ \+ [0-9,]+ \+ [0-9,]+ = [0-9,]+ cm — [0-9,]+ kg/);

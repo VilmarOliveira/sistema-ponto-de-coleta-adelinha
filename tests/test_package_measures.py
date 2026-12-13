@@ -4,15 +4,16 @@ from test_app import app, client, register, login, token, signature
 from test_offline import setup,prepare,event,sync,query
 from test_offline_import import apply,modern_pickup
 
-SMALL='Pequeno — 30 + 30 + 20 = 80 cm — 10 kg'
+SMALL='Pequeno — 20 + 30 + 30 = 80 cm — 10 kg'
 
 
 def test_summary_uses_addition_and_never_invents_missing_values():
     assert summary(dict(category='Pequeno',length=30,width=30,height=20,weight=10))==SMALL
-    assert summary(dict(category='Grande',length=60,width=50,height=40,weight=20))=='Grande — 60 + 50 + 40 = 150 cm — 20 kg'
+    assert summary(dict(category='Grande',length=60,width=50,height=40,weight=20))=='Grande — 40 + 50 + 60 = 150 cm — 20 kg'
     missing=summary(dict(category='Pequeno',length=None,width=None,height=None,weight=None))
     assert missing=='Pequeno — Medidas não registradas — Peso não registrado'
     assert '0 cm' not in missing and '0 kg' not in missing
+    assert summary(dict(package_category='Grande',package_height=40,package_width=50,package_length=60,package_weight=20))=='Grande — 40 + 50 + 60 = 150 cm — 20 kg'
 
 
 def test_pages_and_receipts_keep_measurements_recorded_at_pickup(app,client):
@@ -22,6 +23,9 @@ def test_pages_and_receipts_keep_measurements_recorded_at_pickup(app,client):
         response=client.get(path)
         assert response.status_code==200,(path,response.status_code)
         assert SMALL in response.text,path
+        if path in ('/painel','/painel/pacotes/1/editar'):
+            names=[response.text.index('name="'+field+'"') for field in ('height','width','length')]
+            assert names==sorted(names)
     client.post('/pacotes/1/avisar',data={'csrf_token':token(client)})
     client.post('/retiradas',data={'package_ids':'1','receiver_name':'Pessoa Ficticia','receiver_document':'52998224725','document_type':'CPF','pickup_signature':signature(),'payment_method':'Dinheiro','payment_confirmed':'yes','csrf_token':token(client)})
     with sqlite3.connect(app.config['DATABASE']) as db:
@@ -31,7 +35,7 @@ def test_pages_and_receipts_keep_measurements_recorded_at_pickup(app,client):
         response=client.get(path)
         assert response.status_code==200 and SMALL in response.text,path
     pdf=client.get('/comprovantes/1/pacotes/1.pdf')
-    assert pdf.status_code==200 and b'30 + 30 + 20 = 80 cm' in pdf.data
+    assert pdf.status_code==200 and b'20 + 30 + 30 = 80 cm' in pdf.data
     other=app.test_client()
     with other.session_transaction() as sess:sess.update(client_id=1,client_session_version=1)
     for path in ('/cliente/pacotes/1','/cliente/comprovantes/1','/cliente?aba=historico'):
