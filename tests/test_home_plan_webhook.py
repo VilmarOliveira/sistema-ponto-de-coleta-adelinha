@@ -141,8 +141,8 @@ def test_home_offer_server_prices_and_required_content(site):
         "POR PACOTE",
         "R$ 4,90",
         "R$ 9,90",
-        "altura até 80 cm e peso até 10 kg",
-        "altura até 150 cm e peso até 20 kg",
+        "Soma de altura + largura + comprimento até 80 cm e peso até 10 kg",
+        "Soma de altura + largura + comprimento até 150 cm e peso até 20 kg",
         "Tanto a soma das medidas quanto o peso",
         "Pagamento avulso na retirada.",
     ):
