@@ -2,7 +2,7 @@
 from decimal import Decimal, InvalidOperation
 from flask import g
 
-FIELDS=('length','width','height','weight')
+FIELDS=('height','width','length','weight')
 SELECT='pp.package_id,pp.package_width,pp.package_height,pp.package_length,pp.package_weight,p.width current_width,p.height current_height,p.length current_length,p.weight current_weight'
 
 

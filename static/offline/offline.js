@@ -14,7 +14,7 @@
   }
  }
  function packageSummary(p){
-  const fields=['length','width','height','weight'];
+  const fields=['height','width','length','weight'];
   const saved=fields.some(k=>p['package_'+k]!==null&&p['package_'+k]!==undefined);
   const values=fields.map(k=>Number(saved?p['package_'+k]:(p['current_'+k]??p[k])));
   const valid=n=>Number.isFinite(n)&&n>0,fmt=n=>Number(n.toPrecision(15)).toLocaleString('pt-BR',{useGrouping:false,maximumFractionDigits:20});
